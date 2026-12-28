@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-demo
+.env.local
+.firebase
+*.log
+functions/.env
+supabase/a-lancer.sql
+supabase/functions/surveillance/*.js
+supabase/.temp
+
+_x/
+*.zip

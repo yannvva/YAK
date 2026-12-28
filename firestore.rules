@@ -1,0 +1,25 @@
+rules_version = '2';
+// Un seul compte a accès, tout le reste est refusé.
+// « npm run configurer » remplace ADRESSE_A_CONFIGURER par ton adresse. Tant que ce n'est pas fait, personne n'entre.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'ADRESSE_A_CONFIGURER';
+    }
+    // Éléments que tu choisis de diffuser sur tes sites : lisibles par tous, un document à la fois, modifiables par toi seul
+    match /diffusion/{id} {
+      allow get: if true;
+      allow delete: if owner(resource.data.uid);
+      allow create: if owner(request.resource.data.uid) && request.resource.data.json is string && request.resource.data.json.size() < 20000;
+      allow update: if owner(request.resource.data.uid) && owner(resource.data.uid) && request.resource.data.json is string && request.resource.data.json.size() < 20000;
+    }
+    match /users/{uid}/{coll}/{id} {
+      allow read, delete: if owner(uid);
+      // « checks » est écrit seulement par la fonction de surveillance
+      allow create, update: if owner(uid) && coll != 'checks';
+    }
+  }
+}

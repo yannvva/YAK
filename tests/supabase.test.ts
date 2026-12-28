@@ -1,0 +1,72 @@
+// Le connecteur de l'application, branché sur un vrai PostgreSQL par un petit remplaçant du client Supabase.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+;(globalThis as any).document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' }; (globalThis as any).addEventListener = () => {}; (globalThis as any).removeEventListener = () => {}
+const { supaStore } = await import('../src/lib/supa.ts'), { COLLS } = await import('../src/types.ts')
+const db = new PGlite(), A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b'
+const net = { off: false }
+const client = (uid: string) => {
+  const run = async (sql: string, p: unknown[]) => { if (net.off) return { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } }; try { return { data: await db.transaction(async t => { await t.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]); await t.exec('set local role authenticated'); return (await t.query(sql, p)).rows as any[] }), error: null } } catch (e: any) { return { data: null, error: { code: e.code, message: e.message } } } }
+  const val = (v: unknown) => v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v
+  const from = (table: string) => { const q: any = { op: 'select', cols: '*', w: [] as string[], p: [] as unknown[], ord: [] as string[], lim: '', body: null as any }, $ = (v: unknown) => { q.p.push(val(v)); return '$' + q.p.length }
+    const o: any = { select(c = '*') { if (q.op === 'select') q.cols = c; else q.ret = c; return o }, insert(b: any) { q.op = 'insert'; q.body = b; return o }, update(b: any) { q.op = 'update'; q.body = b; return o }, delete() { q.op = 'delete'; return o }, eq(c: string, v: unknown) { q.w.push([c, '=', v]); return o }, in(c: string, v: unknown[]) { q.w.push([c, 'in', v]); return o }, or(s: string) { q.or = s; return o }, order(c: string, x?: any) { q.ord.push(c + (x?.ascending === false ? ' desc' : '')); return o }, range(a: number, b: number) { q.lim = ` limit ${b - a + 1} offset ${a}`; return o }, limit(n: number) { q.lim = ` limit ${n}`; return o },
+      then(ok: any, no: any) { const set = q.op === 'update' ? Object.entries(q.body).map(([k, v]) => `${k} = ${$(v)}`).join(', ') : '', ins = q.op === 'insert' ? Object.entries(q.body).map(([k, v]) => [k, $(v)]) : [], orSql = q.or ? q.or.replace(/and\(([^()]*)\)/g, (_: string, x: string) => '(' + x.replace(/,/g, ' and ') + ')').replace(/(\w+)\.(gt|eq)\.([\w-]+)/g, (_: string, c: string, op: string, v: string) => `${c} ${op === 'gt' ? '>' : '='} '${v}'`).replace(/,/g, ' or ') : '', w0 = q.w.length ? ' where ' + q.w.map(([c, op, v]: any) => op === '=' ? `${c} = ${$(v)}` : `${c} = any(${$(v)})`).join(' and ') : '', w = orSql ? (w0 ? w0 + ' and (' : ' where (') + orSql + ')' : w0, r = q.ret ? ' returning ' + q.ret : ''
+        return run(q.op === 'select' ? `select ${q.cols} from public.${table}${w}${q.ord.length ? ' order by ' + q.ord.join(',') : ''}${q.lim}` : q.op === 'insert' ? `insert into public.${table} (${ins.map((x: any) => x[0])}) values (${ins.map((x: any) => x[1])})${r}` : q.op === 'update' ? `update public.${table} set ${set}${w}${r}` : `delete from public.${table}${w}${r}`, q.p).then(ok, no) } }; return o }
+  const rpc = async (f: string, a: object = {}) => { const k = Object.keys(a), r = await run(`select * from public.${f}(${k.map((x, i) => `${x} => $${i + 1}`)})`, Object.values(a).map(v => Array.isArray(v) && v.length && typeof v[0] === 'object' ? JSON.stringify(v) : val(v))); return { ...r, data: r.data && (['bonjour'].includes(f) ? r.data[0] : f === 'admin_inscription' ? r.data[0][f] : r.data) } }
+  const chan: any = { on() { return chan }, subscribe() { return chan } }; return { from, rpc, channel: () => chan, removeChannel() {} } as any
+}
+const memo = () => { let snap: any, n = 0; const ops = new Map<number, any>(); return { ops, load: async () => ({ snap, ops: [...ops] as any }), snap: async (v: any) => { snap = structuredClone(v) }, add: async (o: any) => { ops.set(++n, o); return n }, drop: async (k: number) => { ops.delete(k) }, clear: async () => { snap = undefined; ops.clear() } } }
+const open = async (uid: string, cache?: any) => { const s = supaStore(client(uid), uid, {}, cache), d: any = {}; await new Promise<void>((ok, no) => { let n = 0; for (const c of COLLS) s.subscribe(c, (r: any) => { d[c] = r; if (++n === COLLS.length) ok() }, no) }); return { s, d } }
+const row = async (id: string) => (await db.query<any>('select proprio, data, auteur from public.fiches where id = $1', [id])).rows[0], tick = () => new Promise(r => setTimeout(r, 60))
+
+test('connecteur Supabase : deux utilisateurs, un dossier partagé', async t => {
+  await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; grant usage on schema auth, public to anon, authenticated; create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb); create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$; grant execute on function auth.uid() to anon, authenticated; create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$; grant execute on function auth.jwt() to anon, authenticated; create table auth.mfa_factors (id uuid default gen_random_uuid(), user_id uuid, status text);`)
+  await db.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replaceAll('ADRESSE_SUPERADMIN', 'boss@yak.fr')); await db.query(`insert into auth.users values ($1, 'boss@yak.fr', now(), '{"full_name":"Le Boss"}')`, [A])
+  const a = await open(A)
+  await t.test('écrit, modifie, efface un champ, supprime', async () => {
+    await a.s.save('projects', { id: 'p1', name: 'École', color: '#111111', kind: 'btp', status: 'actif', notes: 'mémo secret', createdAt: '2026-01-01' } as any); await a.s.save('tasks', { id: 't1', title: 'Plan', due: '2027-01-02', projectId: 'p1', done: false, createdAt: '2026-01-01', note: undefined } as any); await a.s.patch('tasks', 't1', { title: 'Plan 2', due: undefined })
+    assert.deepEqual((await row('t1')).data, { id: 't1', title: 'Plan 2', projectId: 'p1', done: false, createdAt: '2026-01-01' }); assert.equal(a.d.tasks[0].title, 'Plan 2'); assert.ok(!('due' in a.d.tasks[0]))
+    await Promise.all([1, 2, 3, 4, 5].map(n => a.s.patch('tasks', 't1', { title: 'v' + n }))); assert.equal((await row('t1')).data.title, 'v5'); await a.s.save('tasks', { id: 't2', title: 'X', done: false, createdAt: '2026-01-01' } as any); await a.s.remove([['tasks', 't2']]); assert.equal(await row('t2'), undefined)
+  })
+  await t.test('coffre : création unique et changement de clé', async () => { await a.s.createVault({ id: 'vault', salt: 's', iv: 'i', ct: 'A', iter: 1 } as any); await assert.rejects(a.s.createVault({ id: 'vault', ct: 'B' } as any), /existe déjà/); await assert.rejects(a.s.rekey({ id: 'vault', ct: 'C' } as any, [], 'faux'), /autre appareil/); await a.s.rekey({ id: 'vault', ct: 'C' } as any, [], 'A'); assert.equal((await row('vault')).data.ct, 'C') })
+  await t.test('partage : invitation, acceptation, intégration', async () => {
+    let st: any; a.s.team!.subscribe(x => { st = x }); await tick(); assert.deepEqual([st.me.role, st.me.name], ['superadmin', 'Le Boss']); await a.s.team!.share({ projectId: 'p1', email: 'Ami@x.fr', right: 'modification', parts: ['taches'] }); await assert.rejects(a.s.team!.share({ projectId: 'p1', email: 'ami@x.fr', right: 'lecture', parts: ['taches'] }), /déjà partagé/)
+    await db.query(`insert into auth.users values ($1, 'ami@x.fr', now(), '{"full_name":"Ami"}')`, [B]); const b = await open(B); let bt: any; b.s.team!.subscribe(x => { bt = x }); await tick(); assert.equal(b.d.projects.length, 0); assert.equal(bt.shares[0].state, 'attente'); await b.s.team!.answer(bt.shares[0].id, true)
+    assert.deepEqual(b.d.projects.map((p: any) => [p.id, p.name, p.by, p.notes]), [['p1', 'École', 'Le Boss', undefined]]); assert.deepEqual(b.d.tasks.map((x: any) => x.id), ['t1']); assert.equal(b.d.meta.length, 0)
+    await b.s.save('tasks', { id: 't3', title: 'De l’ami', projectId: 'p1', done: false, createdAt: '2026-01-01' } as any); const r = await row('t3'); assert.deepEqual([r.proprio, r.auteur], [A, B]); await b.s.patch('tasks', 't1', { done: true }); assert.equal((await row('t1')).data.done, true)
+    await assert.rejects(b.s.remove([['tasks', 't1']]), /tu n’effaces que/); assert.ok(b.d.tasks.some((x: any) => x.id === 't1')); await b.s.remove([['tasks', 't3']]); assert.equal(await row('t3'), undefined); await assert.rejects(b.s.save('money', { id: 'm1', label: 'x', projectId: 'p1', date: '2026-01-01', kind: 'income', amount: 1, createdAt: '2026-01-01' } as any), /droit/); assert.equal(b.d.money.length, 0) // annulé à l'écran aussi
+    await a.s.team!.setShare(bt.shares[0].id, { right: 'lecture', parts: ['taches'] }); await assert.rejects(b.s.patch('tasks', 't1', { title: 'non' }), /droit/); assert.equal(b.d.tasks[0].title, 'v5')
+    const users = await a.s.team!.users(); assert.equal(users.length, 2); await a.s.team!.setUser(B, { name: 'Ami', role: 'utilisateur', active: true, maxProjects: 1, modules: ['argent'] }); assert.equal((await a.s.team!.log())[0].target, 'ami@x.fr'); await b.s.save('projects', { id: 'pb', name: 'À moi', color: '#222222', status: 'actif', createdAt: '2026-01-01' } as any); await assert.rejects(b.s.save('projects', { id: 'pb2', name: 'Trop' } as any), /droit/); assert.equal(await a.s.team!.signup(), 'invitation')
+    await b.s.team!.unshare(bt.shares[0].id); assert.deepEqual(b.d.projects.map((p: any) => p.id), ['pb']); assert.equal(b.d.tasks.length, 0); b.s.stop()
+  }); a.s.stop()
+})
+
+test('hors ligne : garde, renvoie dans l’ordre, survit à une fermeture', async () => {
+  const c = memo(), a = await open(A, c); let n = 0, lost = ''; a.s.pending!.subscribe((k, l) => { n = k; if (l) lost = l })
+  await a.s.save('tasks', { id: 'h1', title: 'Avant', done: false, createdAt: '2026-01-01' } as any); await a.s.save('tasks', { id: 'h2', title: 'À effacer', done: false, createdAt: '2026-01-01' } as any)
+  net.off = true
+  await a.s.patch('tasks', 'h1', { title: 'Un', note: 'n' }); await a.s.patch('tasks', 'h1', { title: 'Deux', note: undefined }); await a.s.remove([['tasks', 'h2']]); await a.s.save('tasks', { id: 'h3', title: 'Neuf', done: false, createdAt: '2026-01-01' } as any); await a.s.patch('tasks', 'h3', { high: true })
+  assert.equal(n, 5); assert.equal(a.d.tasks.find((t: any) => t.id === 'h1').title, 'Deux'); assert.ok(!a.d.tasks.some((t: any) => t.id === 'h2')); assert.equal((await row('h1')).data.title, 'Avant')
+  await assert.rejects(a.s.save('secrets', { id: 's9', label: 'x', iv: 'a', ct: 'b', createdAt: '2026-01-01' } as any), /connexion/) // un accès n'attend jamais
+  await new Promise(r => setTimeout(r, 1700)); a.s.stop() // la page est fermée avant le retour du réseau
+  const b = supaStore(client(A), A, {}, c), d: any = {}; let sure: any; for (const k of COLLS) b.subscribe(k, (r: any, s: boolean) => { d[k] = r; if (k === 'meta') sure = s }, () => {})
+  await tick(); assert.equal(d.tasks.find((t: any) => t.id === 'h1').title, 'Deux'); assert.equal(sure, false); assert.ok(d.tasks.some((t: any) => t.id === 'h3' && t.high))
+  net.off = false; assert.equal(await b.settle(), 0); assert.deepEqual((await row('h1')).data, { id: 'h1', title: 'Deux', done: false, createdAt: '2026-01-01' }); assert.equal(await row('h2'), undefined); assert.equal((await row('h3')).data.high, true); assert.equal(c.ops.size, 0); b.stop()
+  // Un changement refusé au retour est annoncé, sans bloquer les suivants
+  const e = await open(A, memo()); e.s.pending!.subscribe((_, l) => { if (l) lost = l }); net.off = true; await e.s.patch('tasks', 'h1', { title: 'Trop tard' }); await e.s.patch('tasks', 'h3', { title: 'Passe' }); await db.query(`delete from public.fiches where id = 'h1'`); net.off = false
+  assert.equal(await e.s.settle(), 0); assert.match(lost, /hors ligne/); assert.equal((await row('h3')).data.title, 'Passe'); e.s.stop()
+})
+
+test('collisions, fiches abîmées, relecture', async () => {
+  const a = await open(A), b = await open(B); await db.query('update public.profils set max_projets = null'); const pr = (id: string, name: string) => ({ id, name, color: '#111111', status: 'actif', createdAt: '2026-01-01' }) as any
+  await a.s.save('projects', pr('col', 'Le mien')); await a.s.save('tasks', { id: 'secret1', title: 'Privé', projectId: 'col', done: false, createdAt: '2026-01-01' } as any); await b.s.save('projects', pr('col', 'Le piège')); await b.s.team!.share({ projectId: 'col', email: 'boss@yak.fr', right: 'modification', parts: ['taches', 'notes'] })
+  const s = (await db.query<any>(`select id from public.partages where projet = 'col' and proprio = $1`, [B])).rows[0]; await assert.rejects(a.s.team!.answer(s.id, true), /identifiant/)
+  await db.query(`update public.partages set etat = 'accepte' where id = $1`, [s.id]); await b.s.save('tasks', { id: 'secret1', title: 'Leurre', projectId: 'col', done: false, createdAt: '2026-01-01' } as any)
+  const a2 = await open(A); assert.equal(a2.d.projects.find((p: any) => p.id === 'col').name, 'Le mien'); assert.equal(a2.d.tasks.find((t: any) => t.id === 'secret1').title, 'Privé'); await a2.s.save('notes', { id: 'nn', title: 'Confidentiel', body: 'x', projectId: 'col', createdAt: '2026-01-01', updatedAt: '2026-01-01' } as any); assert.equal((await row('nn')).proprio, A)
+  await db.query(`insert into public.fiches (proprio, coll, id, data) values ($1, 'deadlines', 'abimee', '{"id":"abimee","date":"x","repeat":"monthly"}')`, [A]); const a3 = await open(A); assert.ok(!a3.d.deadlines.some((x: any) => x.id === 'abimee'))
+  await assert.rejects(a3.s.patch('tasks', 'inconnue', { title: 'x' }), /n’existe plus/)
+  // Plus d'une page, sans trou ni doublon
+  await db.exec(`insert into public.fiches (proprio, coll, id, data) select '${A}', 'contacts', 'c' || g, jsonb_build_object('id', 'c' || g, 'name', 'N' || g) from generate_series(1, 2300) g`); const a4 = await open(A); assert.equal(a4.d.contacts.length, 2300)
+})

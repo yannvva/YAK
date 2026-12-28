@@ -1,0 +1,44 @@
+{
+  "name": "yak",
+  "private": true,
+  "version": "9.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "demo": "vite --mode demo",
+    "build": "tsc --noEmit && vite build",
+    "build:demo": "vite build --mode demo --outDir dist-demo",
+    "test": "node --test tests/logic.test.ts tests/droits.test.ts tests/supabase.test.ts tests/audit9.test.ts tests/lanceur.test.mjs",
+    "configurer": "node scripts/configurer.mjs",
+    "lanceur": "node lanceur/lanceur.mjs",
+    "deploy": "npm run build && firebase deploy --only hosting,firestore",
+    "deploy:fichiers": "npm run build && firebase deploy --only storage,hosting",
+    "deploy:surveillance": "npm --prefix functions install && firebase deploy --only functions:surveillance",
+    "deploy:mail": "npm --prefix functions install && firebase deploy --only functions:boite && npm run build && firebase deploy --only hosting",
+    "configurer:supabase": "node scripts/configurer-supabase.mjs",
+    "deploy:surveillance:supabase": "node -e \"for(const f of ['record.js','watch.js','check.js'])require('fs').copyFileSync('functions/'+f,'supabase/functions/surveillance/'+f)\" && npx supabase functions deploy surveillance"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "fflate": "^0.8.4",
+    "firebase": "^13.5.1",
+    "imapflow": "^2.15.2",
+    "lucide-react": "^1.96.0",
+    "mailparser": "^3.15.15",
+    "nodemailer": "^11.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "firebase-tools": "^16.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

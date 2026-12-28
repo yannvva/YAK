@@ -1,0 +1,27 @@
+import { openNote } from '../lib/pick'
+import { useState } from 'react'
+import { Brain, FileSpreadsheet, FolderPlus, KeyRound, Mail, Megaphone, NotebookPen, Plus, type LucideIcon } from 'lucide-react'
+import { newId, useApp } from '../ctx'
+import { FORMS, Modal, ProjectSelect, useForms, type FormColl } from '../ui'
+import { ITEM_PAGE, pagesOf, type ItemType, type Project } from '../types'
+import { STATES } from '../types'
+import { QuickAdd } from './Tasks'
+import { SecretForm } from './Vault'
+
+type Entry = { key: string; label: string; does: string; icon: LucideIcon; form?: FormColl; preset?: object; run?(p?: Project): void; need?: boolean }
+/** Tout ce qu'on peut créer, trié selon le projet choisi */
+export function CreateMenu({ start, onProject, onClose }: { start: string; onProject(): void; onClose(): void }) {
+  const { project, save, go, vault, setDraft } = useApp(), forms = useForms(), [pid, setPid] = useState(start), [secret, setSecret] = useState(false), p = project(pid), on = p && pagesOf(p), F = (form: FormColl, preset?: object, label?: string, does?: string): Entry => ({ key: form + (label ?? ''), form, preset, icon: FORMS[form].icon, label: label ?? FORMS[form].add.replace(/^(Nouveau|Nouvelle|Nouvel) /, '').replace(/^./, c => c.toUpperCase()), does: does ?? FORMS[form].does })
+  const groups: [string, Entry[]][] = [
+    ['Au quotidien', [F('tasks'), F('deadlines'), { key: 'note', label: 'Note', does: 'Un texte libre, rangé dans le dossier', icon: NotebookPen, need: true, run: x => { const at = new Date().toISOString(), id = newId(); save('notes', { id, projectId: x!.id, title: '', body: '', createdAt: at, updatedAt: at }); go(`projet/${x!.id}/notes`); openNote(id) } }, { key: 'mail', label: 'E-mail', does: 'Écrire depuis une de tes boîtes', icon: Mail, run: x => { setDraft({ projectId: x?.id }); go('mail') } }]],
+    ['Argent', [F('money', { kind: 'income', open: true }, 'Facture à encaisser', 'En attente de paiement, avec relance'), F('money', { kind: 'expense' }, 'Dépense', 'Un achat ou un abonnement'), F('money', { kind: 'income' }, 'Revenu', 'Un paiement reçu')]],
+    ['Réseaux sociaux', [{ key: 'reseau', label: 'Compte social', does: FORMS.reseau.does, icon: FORMS.reseau.icon, run: x => { go(x ? `projet/${x.id}/reseaux` : 'reseaux') } }, F('post')]],
+    ['Activité', (['offre', 'achat', 'produit', 'chantier', 'fonction', 'bug'] as ItemType[]).map(t => F(t))], ['Site et technique', (['env', 'base', 'service', 'commande'] as ItemType[]).map(t => F(t))],
+    ['Dossier et accès', [F('docs'), F('contacts'), F('mailboxes'), F('companies'), { key: 'secret', label: 'Accès ou clé', does: 'Mot de passe, clé API, SSH ou base, chiffré', icon: KeyRound, run: () => vault ? setSecret(true) : go('coffre') }, { key: 'import', label: 'Import Excel ou Word', does: 'Mettre à jour tout un dossier d’un coup', icon: FileSpreadsheet, need: true, run: x => go(`projet/${x!.id}/importer`) }]],
+    ['YAK', [{ key: 'project', label: 'Projet', does: 'Un nouveau dossier complet', icon: FolderPlus, run: () => { onClose(); onProject() } }, { key: 'memory', label: 'Souvenir', does: 'Une règle que tes agents suivront', icon: Brain, run: () => go('agents/memoire') }, { key: 'shared', label: 'Élément commun', does: 'Une information diffusée sur tous tes sites', icon: Megaphone, run: () => go('diffusion') }]]]
+  const fits = (e: Entry) => !on || !e.form || !(e.form in STATES) || on.includes(ITEM_PAGE[e.form as ItemType])
+  if (forms.active) return forms.node
+  if (secret) return <SecretForm projectId={pid || undefined} onClose={onClose} />
+  return <Modal wide icon={Plus} title="Créer" onClose={onClose}><div className="body creator"><div className="ctop"><QuickAdd projectId={pid || undefined} /><ProjectSelect value={pid} onChange={setPid} none="Sans projet" /></div>
+    {groups.map(([g, l]) => { const k = l.filter(fits); return k.length ? <section key={g}><h3>{g}</h3><div className="cgrid">{k.map(e => <button key={e.key} disabled={e.need && !p} title={e.need && !p ? 'Choisis d’abord un projet' : undefined} onClick={() => { if (e.form) forms.add(e.form, { projectId: pid || undefined, ...e.preset }, onClose); else { e.run!(p); if (e.key !== 'secret' || !vault) onClose() } }}><span className="sicon"><e.icon size={18} aria-hidden /></span><span><b>{e.label}</b><small>{e.does}</small></span></button>)}</div></section> : null })}</div></Modal>
+}

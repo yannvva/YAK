@@ -1,0 +1,2 @@
+[functions.surveillance]
+verify_jwt = false
