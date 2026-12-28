@@ -6,10 +6,9 @@ import { alerts, completeness, type Alert } from '../lib/alerts'
 import { amazonTotals } from '../lib/amazon'
 import { lateDays, openBills, sumOf } from '../lib/invoice'
 import { cash } from '../lib/stripe'
-import { salesOf } from './Sales'
-import { ghOf } from './Code'
 import { ago, events, addDays, monthRange, safeUrl, totals, type Event } from '../lib/logic'
 import type { Data, Project } from '../types'
+import { ghOf, salesOf } from '../bits'
 
 const runBad = (r: string | null) => r === 'failure' || r === 'timed_out' || r === 'startup_failure'
 export type Fact = { l: string; v: string; s?: string; bad?: boolean; to: string }

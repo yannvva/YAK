@@ -4,25 +4,11 @@ import { newId, useApp } from '../ctx'
 import { AppIcon, Board } from '../parts'
 import { day, Empty, IconBtn, Modal, ProjectSelect, Segment, Steps, Tag, Tick, useDone, useFilter, useKept, useMedia, when, type Forms } from '../ui'
 import { TASK_REPEAT, type Step, type Task, type TaskRepeat } from '../types'
-import { quickTask } from '../lib/quick'
 import { BUCKETS, bucketOf, byUrgency, donePart, duePart, loops, nextMonday, stateOf, statePart, TASK_STATES, type Bucket, type State } from '../lib/tasks'
 import { addDays, ago, iso, today } from '../lib/logic'
 import { peopleOf } from '../lib/team'
+import { QuickAdd, useQuickAdd } from '../bits'
 
-/** Ajoute une tâche depuis une phrase ; renvoie false si le titre est vide */
-export function useQuickAdd(projectId?: string) {
-  const { data, save } = useApp()
-  return (text: string, base: Partial<Task> = {}) => { const { title, ...q } = quickTask(text, data.projects, today()); if (!title) return false; save('tasks', { ...base, ...q, id: newId(), title, projectId: q.projectId ?? base.projectId ?? projectId, ...(q.repeat && { anchor: q.due }), done: false, createdAt: new Date().toISOString() }, 'Tâche ajoutée'); return true }
-}
-/** Aperçu de ce que YAK a compris */
-export function QuickHint({ text, projectId }: { text: string; projectId?: string }) {
-  const { data, project } = useApp(), q = quickTask(text, data.projects, today()), p = project(q.projectId ?? projectId)
-  return <span className="qhint">{q.title && <>{q.high && <span className="pill warn">Prioritaire</span>}{p && <span className="tag"><i style={{ background: p.color }} />{p.name}</span>}{q.due && <time>{when(q.due)}</time>}{q.repeat && <span>{TASK_REPEAT[q.repeat].toLowerCase()}</span>}</>}</span>
-}
-export function QuickAdd({ projectId }: { projectId?: string }) {
-  const [t, setT] = useState(''), add = useQuickAdd(projectId)
-  return <form className="quickadd" onSubmit={e => { e.preventDefault(); if (add(t)) setT('') }}><Plus size={18} aria-hidden /><input aria-label="Ajouter une tâche en une phrase" placeholder={projectId ? 'Ajouter une tâche : « appeler le client demain »' : 'Ajouter une tâche : « appeler le client demain #dcr »'} value={t} onChange={e => setT(e.target.value)} />{t.trim() && <><QuickHint text={t} projectId={projectId} /><button className="btn sm">Ajouter</button></>}</form>
-}
 /** Ajout direct dans un groupe : la date ou le projet du groupe est déjà rempli */
 function AddHere({ base, label }: { base: Partial<Task>; label: string }) {
   const [on, setOn] = useState(false), [t, setT] = useState(''), add = useQuickAdd(), box = useRef<HTMLInputElement>(null)
@@ -90,7 +76,7 @@ export function TasksPage({ forms }: { forms: Forms }) {
 }
 export function TaskBoard({ forms, projectId }: { forms: Forms; projectId?: string }) {
   const { data, patch, apply, toast, team, remove, project, go, setAttach } = useApp(), now = today(), done = useDone(), f = useFilter('Chercher une tâche'), wide = useMedia('(min-width:1240px)')
-  const [kept, setKept] = useKept<View>('yvpro-taches', 'date', Object.keys(VIEWS)), view = projectId && kept === 'projet' ? 'date' : kept, [high, setHigh] = useState(false), [me, setMe] = useState(false), [open, setOpen] = useState(''), [pick, setPick] = useState<Set<string> | null>(null), [shut, setShut] = useState<Set<string>>(new Set()), [cap, setCap] = useState(50)
+  const [kept, setKept] = useKept<View>('yvpro-taches', 'date', Object.keys(VIEWS)), view = projectId && kept === 'projet' ? 'date' : kept, [high, setHigh] = useState(false), [me, setMe] = useState(false), [open, setOpen] = useState(''), [pick, setPick] = useState<Set<string> | null>(null), [shut, setShut] = useState<Set<string>>(new Set()), [cap, setCap] = useState(50), [wide1, setWide1] = useState<Record<string, number>>({})
   const all = useMemo(() => data.tasks.filter(t => !projectId || t.projectId === projectId), [data.tasks, projectId])
   const hit = all.filter(t => (!high || t.high) && (!me || t.whoId === team?.me.id) && f.test(t.projectId, t.title, t.note, t.wait, ...(t.steps ?? []).map(s => s.t))), live = hit.filter(t => !t.done).sort(byUrgency), over = hit.filter(t => t.done).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')), cur = data.tasks.find(t => t.id === open), nHigh = all.filter(t => t.high && !t.done).length, nMe = team ? all.filter(t => t.whoId === team.me.id && !t.done).length : 0
   /** Plusieurs tâches d'un coup, avec un seul « Annuler » */
@@ -129,7 +115,7 @@ export function TaskBoard({ forms, projectId }: { forms: Forms; projectId?: stri
           card={t => <>{t.note && <p className="clamp">{t.note}</p>}<div className="meta">{t.high && !t.done && <span className="pill warn"><Flag size={13} aria-hidden />Prioritaire</span>}{!projectId && <Tag id={t.projectId} />}{t.due && !t.done && <time className={t.due < now ? 'err' : ''}>{when(t.due)}</time>}<TaskBits t={t} /></div></>} />
       : <div className={side && detail ? 'twork split' : 'twork'}><div className="tlist">{shown.length ? shown.map(g => <section key={g.key} className="tgroup card" aria-label={g.name} onDragOver={g.base ? e => { e.preventDefault(); e.currentTarget.classList.add('over') } : undefined} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.classList.remove('over') }} onDrop={g.base ? e => { e.preventDefault(); e.currentTarget.classList.remove('over'); const t = all.find(x => x.id === e.dataTransfer.getData('text/plain')); if (!t || g.rows.includes(t)) return; if (view === 'projet') patch('tasks', t.id, { projectId: g.base!.projectId }, `Déplacée vers ${g.name}`); else if (!g.base!.due && loops(t)) toast('Une tâche qui se répète garde une date. Retire d’abord la répétition.', true); else patch('tasks', t.id, { ...duePart(t, g.base!.due), wait: undefined }, `Reportée : ${g.name.toLowerCase()}`) } : undefined}>
           <header><h2 className={g.late ? 'err' : ''}>{g.label}</h2><button className="gcount" aria-expanded={!shut.has(g.key)} aria-label={`${g.name}, ${pl(g.rows.length)}`} onClick={() => setShut(o => { const n = new Set(o); if (!n.delete(g.key)) n.add(g.key); return n })}>{g.rows.length}<ArrowRight size={14} aria-hidden /></button>{!pick && g.action}</header>
-          {!shut.has(g.key) && <>{g.rows.length ? <ul>{g.rows.map(row)}</ul> : <p className="quiet">Rien de prévu aujourd’hui.</p>}{g.base && !pick && <AddHere base={g.base} label={g.name} />}</>}</section>) : <Empty>{view === 'faites' ? 'Aucune tâche terminée pour l’instant.' : 'Tout est fait. Profites-en.'}</Empty>}{view === 'faites' && over.length > cap && <button className="btn ghost" onClick={() => setCap(cap + 100)}>Voir plus</button>}</div>
+          {!shut.has(g.key) && <>{g.rows.length ? <ul>{g.rows.slice(0, wide1[g.key] ?? 40).map(row)}{g.rows.length > (wide1[g.key] ?? 40) && <li className="morerow"><button className="btn ghost more" onClick={() => setWide1(o => ({ ...o, [g.key]: (o[g.key] ?? 40) + 160 }))}>Voir la suite ({g.rows.length - (wide1[g.key] ?? 40)})</button></li>}</ul> : <p className="quiet">Rien de prévu aujourd’hui.</p>}{g.base && !pick && <AddHere base={g.base} label={g.name} />}</>}</section>) : <Empty>{view === 'faites' ? 'Aucune tâche terminée pour l’instant.' : 'Tout est fait. Profites-en.'}</Empty>}{view === 'faites' && over.length > cap && <button className="btn ghost" onClick={() => setCap(cap + 100)}>Voir plus</button>}</div>
         {side && detail && <aside className="card tside" aria-label="Détail de la tâche"><header><h2>Détail</h2><IconBtn icon={X} label="Fermer le détail" onClick={() => setOpen('')} /></header>{detail}</aside>}</div>}
     {!side && detail && <Modal icon={t0(cur)} title="Tâche" sub={project(cur!.projectId)?.name ?? 'Sans projet'} onClose={() => setOpen('')}><div className="body">{detail}</div></Modal>}</div>
 }

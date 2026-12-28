@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Brain, CalendarPlus, Check, Copy, History as HistoryI, ListPlus, Mail, Megaphone, MessageSquarePlus, NotebookPen, Paperclip, Search, Send, Settings2, Square, Trash2, X } from 'lucide-react'
+import { Copy, History as HistoryI, MessageSquarePlus, Paperclip, Search, Send, Settings2, Square, Trash2, X } from 'lucide-react'
 import { newId, useApp } from '../ctx'
-import { Empty, IconBtn, when } from '../ui'
+import { Empty, IconBtn } from '../ui'
 import { CX } from '../connect'
-import { UnlockModal, useCopy } from './Vault'
+import { UnlockModal } from './Vault'
 import { unseal } from '../lib/vault'
 import { askClaude, askServer, autoModel, CLAUDE, direct, dossier, rules, shorten, type Answer, type Wire } from '../lib/ai'
-import { fiches, findProject, foundText, lookup, lookupAll, pickSkills, recall, tokens, type Context, type Found } from '../lib/context'
+import { fiches, foundText, lookup, lookupAll, pickSkills, recall, tokens, type Context, type Found } from '../lib/context'
 import { skillsOf } from '../lib/presets'
 import { facts, reply } from '../lib/answer'
 import { inert } from '../lib/clean'
-import { fold } from '../lib/quick'
 import { local } from '../lib/local'
 import { ago, today } from '../lib/logic'
 import type { Act, Agent, AiServer, Chat, Data, Project, Skill, Turn } from '../types'
+import { ActCard, useCopy, useRunAct } from '../bits'
 
 export const bridge: Wire = (url, { key, body, signal }) => local('ia', { url, key, body }, undefined, signal)
 export const wireOf = (s: Pick<AiServer, 'via'>) => s.via ? bridge : direct
@@ -41,24 +41,6 @@ const print = (d: Data, ag: Agent) => { const s = JSON.stringify([ag, d.projects
 const money = (c: number) => c < .01 ? 'moins de 0,01 $' : `${c.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $`
 const nb = (n: number) => n.toLocaleString('fr-FR')
 
-/** Exécute une action proposée, une fois validée par toi ; renvoie false si elle ne peut pas l'être */
-export function useRunAct() {
-  const { data, save, toast, go, setDraft } = useApp()
-  return (a: Act, here?: string): boolean => {
-    const named = a.project && a.project !== 'sans projet', pid = (named && findProject(a.project!, data.projects)) || here, base = { id: newId(), createdAt: new Date().toISOString(), projectId: pid }
-    if (named && !pid) toast(`Projet « ${a.project} » non reconnu : à classer ensuite`, true)
-    if (a.type === 'deadline' && !a.date) { toast('Cette échéance n’a pas de date : demande-la à l’agent', true); return false }
-    if (a.type === 'note' && !pid) { toast('Choisis un projet : cette note n’en cite aucun', true); return false }
-    if (a.type === 'task') save('tasks', { ...base, title: a.title, note: a.detail || undefined, due: a.date || undefined, done: false }, 'Tâche ajoutée')
-    if (a.type === 'deadline') save('deadlines', { ...base, title: a.title, date: a.date!, anchor: a.date, category: 'Administratif', repeat: 'none', done: false }, 'Échéance ajoutée')
-    if (a.type === 'note') save('notes', { ...base, title: a.title, body: a.detail ?? '', updatedAt: base.createdAt }, 'Note ajoutée')
-    if (a.type === 'post') save('items', { ...base, type: 'post', state: a.date ? 'prepa' : 'idee', title: a.title, body: a.detail || undefined, start: a.date || undefined }, 'Publication ajoutée')
-    if (a.type === 'memory') save('memories', { id: base.id, createdAt: base.createdAt, text: a.title, kind: 'decision', projectId: pid }, 'Gardé en mémoire')
-    // L'adresse du destinataire est retrouvée ici, dans tes contacts : l'IA ne l'a jamais vue
-    if (a.type === 'mail') { const to = a.to && data.contacts.find(c => c.email && (fold(c.name) === fold(a.to!) || fold(c.name).includes(fold(a.to!))))?.email; setDraft({ subject: a.title, text: a.detail, projectId: pid, to: to || undefined }); go('mail') }
-    return true
-  }
-}
 type Frozen = { named: string[]; sign: string; doc?: { title: string; text: string }; chat: string; system: string; context: string; ctx: Context; skills: Skill[]; mem: number }
 export function ChatPanel({ agent: ag, project: p, onSetup, ideas }: { agent: Agent; project?: Project; onSetup?(): void; ideas: string[] }) {
   const { own: data, demo, vault, save, patch, remove, go, attach, setAttach } = useApp(), brain = useBrain(ag), doAct = useRunAct(), copy = useCopy(), now = today()
@@ -126,10 +108,5 @@ export function ChatPanel({ agent: ag, project: p, onSetup, ideas }: { agent: Ag
     <form className="ask" onSubmit={send}><textarea rows={2} aria-label={'Message à ' + ag.name} placeholder={p ? `Demande à l’expert de ${p.name}` : 'Écris ta demande'} value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
       <div className="askbar">{all.length > 0 && brain && <select className="slim" aria-label="Savoir-faire à utiliser" value={forced[0] ?? ''} onChange={e => setForced(e.target.value ? [e.target.value] : [])}><option value="">Savoir-faire : automatique</option>{all.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}<span className="quiet grow">{ag.cap ? `${nb(used)} jetons sur ${nb(ag.cap)} ce mois-ci` : ''}</span>{busy ? <button type="button" className="btn ghost" onClick={() => stop.current?.abort()}><Square size={15} />Arrêter</button> : <button className="btn" disabled={!q.trim()}><Send size={16} aria-hidden />Envoyer</button>}</div></form>
     {ask && <UnlockModal onClose={() => setAsk(false)} />}</section>
-}
-const ACT = { task: [ListPlus, 'Tâche'], post: [Megaphone, 'Publication'], deadline: [CalendarPlus, 'Échéance'], note: [NotebookPen, 'Note'], memory: [Brain, 'À retenir'], mail: [Mail, 'Mail prêt'] } as const
-export function ActCard({ a, onRun }: { a: Act; onRun(): void }) {
-  const [I, l] = ACT[a.type]
-  return <div className="act"><I size={18} aria-hidden /><span className="grow"><b>{a.title}</b><small>{[l, a.type === 'mail' && a.to && `pour ${a.to}`, a.project !== 'sans projet' && a.project, a.date && when(a.date)].filter(Boolean).join(', ')}</small>{a.detail && <span className="adetail">{a.detail}</span>}</span>{a.done ? <span className="pill good"><Check size={14} aria-hidden />Fait</span> : <button className="btn ghost sm" onClick={onRun}>{a.type === 'mail' ? 'Ouvrir' : a.type === 'memory' ? 'Retenir' : 'Ajouter'}</button>}</div>
 }
 export type { Chat }

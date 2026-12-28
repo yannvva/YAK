@@ -3,10 +3,9 @@ import { Bug, Copy, Play, Plus, TriangleAlert } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { Board } from '../parts'
 import { Empty, Segment, Tag, type Forms } from '../ui'
-import { useCopy } from './Vault'
-import { ghOf } from './Code'
 import { ago } from '../lib/logic'
 import { STATES, type Item, type Project } from '../types'
+import { ghOf, useCopy } from '../bits'
 
 export const GRAVE: Record<string, [string, string]> = { haut: ['Bloquant', 'bad'], moyen: ['Gênant', 'warn0'], bas: ['Mineur', ''] }
 /** Lignes d'erreur d'un journal, sans doublon ni valeur sensible */

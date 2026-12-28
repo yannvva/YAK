@@ -26,7 +26,7 @@ create table if not exists public.invitations (
 -- Une fiche = une tâche, une facture, un projet… Le contenu est dans data, comme dans l'application.
 create table if not exists public.fiches (
   proprio uuid not null references public.profils(id) on delete cascade,
-  coll text not null check (coll in ('follows','library','ai','agents','memories','skills','chats','usage','shared','projects','tasks','deadlines','money','docs','contacts','companies','mailboxes','items','notes','journal','secrets','meta','sync','checks','comments')),
+  coll text not null check (coll in ('follows','library','ai','agents','memories','skills','chats','usage','shared','projects','tasks','deadlines','money','docs','contacts','companies','mailboxes','items','notes','journal','secrets','meta','sync','checks','comments','trash')),
   id text not null check (id ~ '^[A-Za-z0-9_-]{1,120}$'),
   data jsonb not null check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 900000),
   projet text generated always as (case when coll in ('projects', 'checks') then id else data->>'projectId' end) stored,
@@ -34,7 +34,7 @@ create table if not exists public.fiches (
   primary key (proprio, coll, id)
 );
 alter table public.fiches drop constraint if exists fiches_coll_check;
-alter table public.fiches add constraint fiches_coll_check check (coll in ('follows','library','ai','agents','memories','skills','chats','usage','shared','projects','tasks','deadlines','money','docs','contacts','companies','mailboxes','items','notes','journal','secrets','meta','sync','checks','comments'));
+alter table public.fiches add constraint fiches_coll_check check (coll in ('follows','library','ai','agents','memories','skills','chats','usage','shared','projects','tasks','deadlines','money','docs','contacts','companies','mailboxes','items','notes','journal','secrets','meta','sync','checks','comments','trash'));
 create index if not exists fiches_projet on public.fiches (proprio, projet);
 create table if not exists public.partages (
   id uuid primary key default gen_random_uuid(),
@@ -64,7 +64,7 @@ $$ select prive.actif() and exists (select 1 from public.profils where id = auth
 -- Rubrique d'une fiche ; null = jamais partagée (coffre, agents, IA, mails, sociétés, synchronisations…)
 create or replace function public.rubrique(c text, d jsonb) returns text language sql immutable set search_path = '' as $$
   select case c when 'tasks' then 'taches' when 'deadlines' then 'taches' when 'comments' then 'taches' when 'notes' then 'notes' when 'docs' then 'documents' when 'contacts' then 'contacts' when 'money' then 'argent' when 'checks' then 'site'
-    when 'items' then case d->>'type' when 'chantier' then 'chantiers' when 'produit' then 'produits' when 'offre' then 'amazon' when 'achat' then 'amazon' when 'bug' then 'suivi' when 'fonction' then 'suivi' when 'reseau' then 'reseaux' when 'post' then 'reseaux' end end $$;
+    when 'items' then case d->>'type' when 'chantier' then 'chantiers' when 'produit' then 'produits' when 'offre' then 'amazon' when 'achat' then 'amazon' when 'bug' then 'suivi' when 'fonction' then 'suivi' when 'reseau' then 'reseaux' when 'post' then 'reseaux' when 'rdv' then 'taches' when 'piece' then 'argent' when 'materiel' then 'chantiers' end end $$;
 create or replace function prive.partage(p uuid, pr text, c text, d jsonb, ecrire boolean) returns boolean language sql stable security definer set search_path = '' as $$
   select pr is not null and public.rubrique(c, d) is not null and prive.actif() and prive.actif(p) and exists (
     select 1 from public.partages s where s.membre = auth.uid() and s.proprio = p and s.projet = pr and s.etat = 'accepte'

@@ -123,6 +123,8 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     setSeen(s => ({ ...s, ...Object.fromEntries(res.map(c => { const { opened: _o, closed: _c, ...mem } = record(s[c.id]?.url === c.url ? s[c.id] : null, { ok: c.ok, ms: c.ms, error: 'Pas de réponse à ton navigateur' }, c.checkedAt, { day: today(), quiet: (sites.current.find(p => p.id === c.id)?.maint ?? '') > c.checkedAt }); return [c.id, { ...c, ...mem }] })) }))
   }, [demo, toast])
   const loaded = ready.size === COLLS.length, auto = !demo && loaded && raw.projects.length > 0
+  // La corbeille se vide seule au bout de 30 jours
+  useEffect(() => { if (!loaded) return; const lim = new Date(Date.now() - 30 * 864e5).toISOString(), l = raw.trash.filter(x => x.at < lim); if (l.length) store.remove(l.map(x => ['trash', x.id])).catch(() => {}) }, [loaded])
   useEffect(() => { if (!auto) return; const go = () => { if (document.visibilityState === 'visible') testSites() }; go(); const i = setInterval(go, RECHECK); return () => clearInterval(i) }, [auto, testSites])
 
   const value = useMemo<Ctx>(() => {
@@ -170,6 +172,9 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
         // Un fichier envoyé est effacé pour de bon : pas d'annulation possible dans ce cas
         const old = items.flatMap(([c, id]) => { const x = (data[c] as { id: string; path?: string }[]).find(y => y.id === id); return x && c !== 'checks' ? [[c, x] as const] : [] }), safe = !old.some(x => x[1].path)
         store.remove(items).catch(fail)
+        // Gardé 30 jours, sauf les accès, les fichiers effacés et ce qui appartient à un autre
+        const keep = old.filter(([c, x]) => !['secrets', 'meta', 'sync', 'trash', 'journal'].includes(c) && !x.path && !got.has(c === 'projects' ? x.id : (x as { projectId?: string }).projectId ?? '')), bin = keep.length ? { id: newId(), name: nameOf(keep[0][1]).slice(0, 120) || 'Sans titre', at: new Date().toISOString(), rows: keep.map(([c, item]) => ({ c, item })) } : null
+        const put = !!bin && JSON.stringify(bin).length < 600_000; if (put) store.save('trash', bin!).catch(() => {})
         // Un achat en route supprimé : ses unités ne sont plus attendues
         const moved = old.flatMap(([c, x]) => c === 'items' ? stockOf(x as unknown as Item, null) : []).filter(m => !items.some(([, id]) => id === m.id)), before = moved.map(m => data.items.find(i => i.id === m.id)!)
         moved.forEach(m => store.patch('items', m.id, m.part).catch(fail))
@@ -178,7 +183,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
         bound.forEach(x => store.patch('shared', x.id, { projects: x.projects!.filter(y => !dead.has(y)) }).catch(fail))
         const note = (word: string) => old.filter(([c, x]) => LOGGED.includes(c) && !got.has((x as { projectId?: string }).projectId ?? '') && c !== 'projects' && (x as { projectId?: string }).projectId && !items.some(([k, i]) => k === 'projects' && i === (x as { projectId?: string }).projectId)).slice(0, 20).forEach(([, x]) => store.save('journal', { id: newId(), projectId: (x as unknown as { projectId: string }).projectId, text: `${word} : ${nameOf(x)}`, at: new Date().toISOString() }).catch(() => {}))
         if (msg) note('Supprimé')
-        if (msg) toast(msg, false, safe ? () => { Promise.all([...old.map(([c, x]) => store.save(c, x as never)), ...before.map(o => store.patch('items', o.id, { stock: o.stock, way: o.way })), ...bound.map(x => store.patch('shared', x.id, { projects: x.projects }))]).catch(fail); note('Remis en place'); toast('Remis en place') } : undefined)
+        if (msg) toast(msg, false, safe ? () => { Promise.all([...(put ? [store.remove([['trash', bin!.id]])] : []), ...old.map(([c, x]) => store.save(c, x as never)), ...before.map(o => store.patch('items', o.id, { stock: o.stock, way: o.way })), ...bound.map(x => store.patch('shared', x.id, { projects: x.projects }))]).catch(fail); note('Remis en place'); toast('Remis en place') } : undefined)
       },
       project: id => data.projects.find(p => p.id === id),
     }

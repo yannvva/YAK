@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { ArrowRight, MessageCircle, Sparkles, X } from 'lucide-react'
 import { useApp } from '../ctx'
 import { IconBtn } from '../ui'
-import { ActCard, useRunAct } from './Chat'
 import { reply, type Reply } from '../lib/answer'
 import { lookupAll } from '../lib/context'
 import { today } from '../lib/logic'
+import { ActCard, useRunAct } from '../bits'
 
 /** Une question, une réponse calculée tout de suite sur tes données. Aucun appel à une IA, donc gratuit. */
 export function AskBar({ pid, ideas }: { pid?: string; ideas: string[] }) {

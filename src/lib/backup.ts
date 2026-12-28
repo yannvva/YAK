@@ -2,7 +2,7 @@ import { PARTS } from './brief.ts'
 import { COLLS, KINDS, NETS, PAGES, STATES, STATUS, type Coll, type Meta, type Secret } from '../types.ts'
 
 /** Contrôle d'une sauvegarde avant toute écriture : une seule fiche douteuse et le fichier est refusé */
-export const SAVED = COLLS.filter(c => c !== 'checks' && c !== 'sync')
+export const SAVED = COLLS.filter(c => c !== 'checks' && c !== 'sync' && c !== 'trash')
 const NAMES: Partial<Record<Coll, string>> = { projects: 'projets', tasks: 'tâches', deadlines: 'échéances', money: 'argent', docs: 'documents', contacts: 'contacts', companies: 'sociétés', mailboxes: 'adresses e-mail', items: 'fiches métier', secrets: 'accès', notes: 'notes', comments: 'messages', follows: 'mails suivis', agents: 'agents', chats: 'conversations', memories: 'mémoire' }
 type Test = (v: any) => boolean
 const str: Test = v => typeof v === 'string' && v.length < 200_000, date: Test = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v)), int: Test = v => Number.isSafeInteger(v) && v >= 0, pos: Test = v => typeof v === 'number' && Number.isFinite(v) && v >= 0, bool: Test = v => typeof v === 'boolean'
@@ -16,7 +16,7 @@ const RULES: Record<string, [Record<string, Test>, Record<string, Test>]> = {
   money: [{ label: str, kind: v => v === 'income' || v === 'expense', amount: int, date, repeat: rep }, { end: date, open: bool, due: date, chased: date, issued: date, anchor: date, vat: pos }],
   docs: [{ title: str, category: str, url: str }, { expires: date }], contacts: [{ name: str }, {}], mailboxes: [{ address: str }, {}],
   companies: [{ name: str }, { closed: bool, created: date, kbisDate: date }],
-  items: [{ title: str, type: of(STATES), state: str }, { amount: int, progress: int, price: int, cost: int, stock: int, low: int, fee: int, rate: pos, ship: int, vat: pos, way: int, sold: int, lead: int, box: int, rank: int, qty: int, every: int, start: date, end: date, backup: date, net: of(NETS), fans: int, fansWas: int, last: date, core: bool, two: bool, nets: list(of(NETS)) }],
+  items: [{ title: str, type: of(STATES), state: str }, { amount: Number.isSafeInteger as Test, progress: int, price: int, cost: int, stock: int, low: int, fee: int, rate: pos, ship: int, vat: pos, way: int, sold: int, lead: int, box: int, rank: int, qty: int, every: int, start: date, end: date, backup: date, net: of(NETS), fans: int, fansWas: int, last: date, core: bool, two: bool, nets: list(of(NETS)), dur: int, at: v => typeof v === 'string' && /^\d\d:\d\d$/.test(v), lines: list(v => !!v && str(v.t) && str(v.u) && pos(v.q) && Number.isSafeInteger(v.p) && pos(v.v)), pk: v => ['devis', 'facture', 'avoir'].includes(v), regime: v => ['franchise', 'auto'].includes(v) }],
   follows: [{ kind: v => v === 'suivi' || v === 'regle' }, { uid: int, due: date, rank: v => ['top', 'read', 'low'].includes(v), state: v => ['repondre', 'attente', 'fait'].includes(v) }],
   library: [{ url: str, repo: v => typeof v === 'string' && /^[\w.-]+\/[\w.-]+$/.test(v), title: str, kind: v => ['skill', 'projet', 'outil'].includes(v), state: v => ['atester', 'utilise', 'ecarte'].includes(v) }, { stars: int, tags: list(str) }],
   ai: [{ name: str, url: str, model: str }, { models: list(str), via: bool, priceIn: pos, priceOut: pos, json: v => ['schema', 'object', 'text'].includes(v) }],

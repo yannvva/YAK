@@ -2,11 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { Check, Copy, Mail, Plus, Send } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { day, Empty, eur, Modal, Tag, when, type Filter, type Forms } from '../ui'
-import { useCopy } from './Vault'
 import { chaseText, dueOf, lateDays, openBills, signOf, sumOf } from '../lib/invoice'
 import { fold } from '../lib/quick'
 import { ago, parseAmount, today } from '../lib/logic'
 import type { Money } from '../types'
+import { useCopy } from '../bits'
 
 /** Paiement reçu ou fait aujourd'hui, en entier. La date de la facture est gardée. */
 export function usePaid() {

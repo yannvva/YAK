@@ -1,8 +1,8 @@
-import LOGO from './logo.webp'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { AppProvider } from './ctx'
 import { App } from './App'
 import { cloudStore, finishLink, hasPassword, isLink, login, logout, passwordLogin, resetPassword, sendLink, setPassword, watchUser } from './lib/cloud'
+const LOGO = '/logo.webp' // déjà chargé par l'écran d'ouverture
 
 const OWNER = (import.meta.env.VITE_OWNER_EMAIL ?? '').toLowerCase()
 const LAST = 'yvpro-email'

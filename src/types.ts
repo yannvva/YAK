@@ -8,7 +8,7 @@ export type Step = { t: string; ok: boolean }
 export type Link = { label: string; url: string }
 
 export type Kind = 'boutique' | 'amazon' | 'app' | 'site' | 'btp' | 'autre'
-export type Page = 'apercu' | 'reseaux' | 'bugs' | 'importer' | 'assistant' | 'taches' | 'calendrier' | 'chantiers' | 'produits' | 'amazon' | 'feuille' | 'ventes' | 'code' | 'infra' | 'argent' | 'fichiers' | 'site' | 'societe' | 'contacts' | 'acces' | 'notes' | 'journal'
+export type Page = 'apercu' | 'reseaux' | 'bugs' | 'importer' | 'assistant' | 'taches' | 'calendrier' | 'chantiers' | 'produits' | 'amazon' | 'feuille' | 'ventes' | 'code' | 'infra' | 'argent' | 'fichiers' | 'site' | 'societe' | 'contacts' | 'acces' | 'notes' | 'journal' | 'devis' | 'materiel'
 /** Page à contrôler, avec un texte qui doit y être */
 export type Watch = { url: string; text?: string }
 export type Project = {
@@ -27,11 +27,13 @@ export type Project = {
 export type Task = { id: string; title: string; projectId?: string; due?: string; doing?: boolean; high?: boolean; note?: string; /** personne chargée de la tâche */ who?: string; whoId?: string; /** en attente de quelqu'un ou de quelque chose ; vide si non précisé */ wait?: string; /** proposition d'agent à l'origine de la tâche */ from?: string; steps?: Step[]; repeat?: TaskRepeat; /** première date, garde le jour d'origine */ anchor?: string; done: boolean; doneAt?: string; createdAt: string }
 export type Deadline = { id: string; title: string; projectId?: string; date: string; category: string; repeat: Repeat; /** coût habituel en centimes */ amount?: number; /** première date, garde le jour d'origine */ anchor?: string; done: boolean; createdAt: string }
 /** amount est en centimes, toujours positif */
-export type Money = { id: string; label: string; projectId?: string; kind: 'income' | 'expense'; amount: number; date: string; repeat: Repeat; end?: string; /** premier jour de l'abonnement, qui garde le 31 */ anchor?: string; /** date de la facture, gardée après le paiement */ issued?: string; /** facture pas encore payée : hors des totaux */ open?: boolean; /** à payer avant le */ due?: string; /** client ou fournisseur */ who?: string; /** numéro de facture */ ref?: string; /** TVA comprise dans le montant, en % */ vat?: number; /** chantier facturé */ site?: string; /** dernière relance */ chased?: string; /** lien du justificatif */ doc?: string; createdAt: string }
+export type Money = { id: string; label: string; projectId?: string; kind: 'income' | 'expense'; amount: number; date: string; repeat: Repeat; end?: string; /** premier jour de l'abonnement, qui garde le 31 */ anchor?: string; /** date de la facture, gardée après le paiement */ issued?: string; /** facture pas encore payée : hors des totaux */ open?: boolean; /** à payer avant le */ due?: string; /** client ou fournisseur */ who?: string; /** numéro de facture */ ref?: string; /** TVA comprise dans le montant, en % */ vat?: number; /** chantier facturé */ site?: string; /** dernière relance */ chased?: string; /** poste de dépense ou de revenu */ cat?: string; /** lien du justificatif */ doc?: string; createdAt: string }
 export type Doc = { id: string; title: string; projectId?: string; category: string; url: string; /** à renouveler avant le */ expires?: string; path?: string; createdAt: string }
-export type Contact = { id: string; name: string; projectId?: string; role?: string; email?: string; phone?: string; createdAt: string }
+export type Contact = { id: string; name: string; projectId?: string; role?: string; email?: string; phone?: string; org?: string; address?: string; siren?: string; note?: string; createdAt: string }
 export type Mailbox = { id: string; address: string; projectId?: string; usage?: string; webmail?: string; createdAt: string }
-export type ItemType = 'bug' | 'offre' | 'achat' | 'chantier' | 'produit' | 'fonction' | 'env' | 'base' | 'service' | 'commande' | 'reseau' | 'post'
+export type ItemType = 'bug' | 'offre' | 'achat' | 'chantier' | 'produit' | 'fonction' | 'env' | 'base' | 'service' | 'commande' | 'reseau' | 'post' | 'rdv' | 'piece' | 'materiel'
+/** Ligne d'un devis ou d'une facture : prix unitaire hors taxe en centimes, TVA en % */
+export type PieceLine = { t: string; q: number; u: string; p: number; v: number }
 /** Fiche métier : un chantier, un produit ou une fonction à développer */
 export type Item = {
   id: string; type: ItemType; projectId?: string; title: string; state: string; note?: string; createdAt: string
@@ -41,10 +43,12 @@ export type Item = {
   /** Amazon : identifiant, référence, frais d'expédition FBA, commission en %, préparation et envoi, TVA en % */ asin?: string; sku?: string; /** marque et place de marché */ brand?: string; market?: string; fee?: number; rate?: number; ship?: number; vat?: number; /** en route vers Amazon, ventes 30 jours, délai fournisseur, offre en vedette en %, rang */ way?: number; sold?: number; lead?: number; box?: number; rank?: number; qty?: number
   url?: string; branch?: string; engine?: string; env?: string; category?: string; body?: string; /** dernière sauvegarde et délai en jours */ backup?: string; every?: number
   /** réseau social : réseau, nom public, abonnés, dernier relevé, dernière publication, essentiel, double sécurité ; every = rythme en jours */ net?: string; handle?: string; fans?: number; fansWas?: number; last?: string; core?: boolean; two?: boolean; /** publication : réseaux visés */ nets?: string[]
+  /** rendez-vous : heure et durée en minutes */ at?: string; dur?: number
+  /** devis, facture, avoir */ pk?: 'devis' | 'facture' | 'avoir'; ref?: string; address?: string; siren?: string; lines?: PieceLine[]; regime?: 'franchise' | 'auto'; op?: string; site?: string; /** devis ou facture d'origine */ quote?: string
 }
 export type Note = { id: string; projectId?: string; title: string; body: string; updatedAt: string; createdAt: string }
 export type Log = { id: string; projectId: string; text: string; at: string }
-export type Company = { id: string; name: string; legal?: string; siren?: string; siret?: string; tva?: string; rcs?: string; capital?: string; address?: string; manager?: string; naf?: string; created?: string; closed?: boolean; kbisDate?: string; kbisUrl?: string; statutsUrl?: string; note?: string; createdAt: string }
+export type Company = { id: string; name: string; legal?: string; siren?: string; siret?: string; tva?: string; rcs?: string; capital?: string; address?: string; manager?: string; naf?: string; created?: string; closed?: boolean; /** RIB ou moyen de paiement imprimé sur les factures */ pay?: string; kbisDate?: string; kbisUrl?: string; statutsUrl?: string; note?: string; createdAt: string }
 export type MailLine = { uid: number; from: string; mail?: string; subject: string; at: string; seen: boolean; files?: boolean; /** envoi en nombre, déjà répondu, suivi dans la messagerie */ bulk?: boolean; answered?: boolean; star?: boolean; /** page de désinscription */ unsub?: string }
 export type MailBody = { text: string; html?: string; from?: string; to?: string; reply?: string; id?: string; refs?: string; files: { name: string; size: number; type?: string }[] }
 export type Folder = { path: string; name: string; use?: string; unread?: number }
@@ -92,11 +96,13 @@ export type SharedType = 'texte' | 'email' | 'tel' | 'lien' | 'bandeau'
 /** Élément commun à diffuser ; projects absent = tous les projets */
 export type Shared = { id: string; key: string; label: string; type: SharedType; value: string; url?: string; from?: string; to?: string; projects?: string[]; createdAt: string }
 
-export type Data = { follows: Follow[]; library: Saved[]; ai: AiServer[]; agents: Agent[]; memories: Memory[]; skills: Skill[]; chats: Chat[]; usage: Usage[]; shared: Shared[]; projects: Project[]; tasks: Task[]; deadlines: Deadline[]; money: Money[]; docs: Doc[]; contacts: Contact[]; companies: Company[]; mailboxes: Mailbox[]; items: Item[]; notes: Note[]; journal: Log[]; secrets: Secret[]; meta: Meta[]; sync: Sync[]; checks: Check[]; comments: Comment[] }
+export type Data = { follows: Follow[]; library: Saved[]; ai: AiServer[]; agents: Agent[]; memories: Memory[]; skills: Skill[]; chats: Chat[]; usage: Usage[]; shared: Shared[]; projects: Project[]; tasks: Task[]; deadlines: Deadline[]; money: Money[]; docs: Doc[]; contacts: Contact[]; companies: Company[]; mailboxes: Mailbox[]; items: Item[]; notes: Note[]; journal: Log[]; secrets: Secret[]; meta: Meta[]; sync: Sync[]; checks: Check[]; comments: Comment[]; trash: Trash[] }
+/** Éléments supprimés, gardés 30 jours */
+export type Trash = { id: string; name: string; at: string; rows: { c: Coll; item: any }[] }
 /** Message sous une tâche. by et byId sont posés par la base dans la version multi-utilisateurs */
 export type Comment = { id: string; projectId?: string; on: string; text: string; by?: string; byId?: string; createdAt: string }
 export type Coll = keyof Data
-export const COLLS: Coll[] = ['follows', 'library', 'ai', 'agents', 'memories', 'skills', 'chats', 'usage', 'shared', 'projects', 'tasks', 'deadlines', 'money', 'docs', 'contacts', 'companies', 'mailboxes', 'items', 'notes', 'journal', 'secrets', 'meta', 'sync', 'checks', 'comments']
+export const COLLS: Coll[] = ['follows', 'library', 'ai', 'agents', 'memories', 'skills', 'chats', 'usage', 'shared', 'projects', 'tasks', 'deadlines', 'money', 'docs', 'contacts', 'companies', 'mailboxes', 'items', 'notes', 'journal', 'secrets', 'meta', 'sync', 'checks', 'comments', 'trash']
 
 export interface Store {
   /** sure vaut false tant qu'une liste vide n'est pas confirmée par le serveur */
@@ -128,7 +134,7 @@ export const REPEAT: Record<Repeat, string> = { none: 'Une seule fois', monthly:
 export const TASK_REPEAT: Record<TaskRepeat, string> = { none: 'Une seule fois', daily: 'Tous les jours', weekly: 'Toutes les semaines', monthly: 'Tous les mois' }
 export const COLORS = ['#6E4AE2', '#0B8A62', '#D92D63', '#0071E3', '#C4540A', '#5B7A10', '#0A7C92', '#A335B8']
 
-export const PAGES: Record<Page, string> = { apercu: 'Vue d’ensemble', assistant: 'Expert IA', taches: 'Tâches', calendrier: 'Calendrier', chantiers: 'Chantiers', produits: 'Produits', amazon: 'Amazon', feuille: 'Feuille de route', bugs: 'Bugs et journaux', ventes: 'Ventes', code: 'Code', infra: 'Technique', argent: 'Argent', fichiers: 'Fichiers', site: 'Site web', societe: 'Société', contacts: 'Contacts et mails', acces: 'Accès et clés', notes: 'Notes', reseaux: 'Réseaux sociaux', importer: 'Importer', journal: 'Historique' }
+export const PAGES: Record<Page, string> = { apercu: 'Vue d’ensemble', assistant: 'Expert IA', taches: 'Tâches', calendrier: 'Calendrier', chantiers: 'Chantiers', produits: 'Produits', amazon: 'Amazon', feuille: 'Feuille de route', bugs: 'Bugs et journaux', ventes: 'Ventes', code: 'Code', infra: 'Technique', argent: 'Argent', fichiers: 'Fichiers', site: 'Site web', societe: 'Société', contacts: 'Contacts et mails', acces: 'Accès et clés', notes: 'Notes', reseaux: 'Réseaux sociaux', importer: 'Importer', journal: 'Historique', devis: 'Devis et factures', materiel: 'Matériel' }
 const BASE: Page[] = ['taches', 'calendrier', 'argent', 'fichiers', 'site', 'societe', 'contacts', 'acces', 'notes']
 const WEB: Page[] = ['code', 'bugs', 'infra', ...BASE]
 export const KINDS: Record<Kind, { label: string; pages: Page[] }> = {
@@ -136,12 +142,12 @@ export const KINDS: Record<Kind, { label: string; pages: Page[] }> = {
   amazon: { label: 'Achat revente Amazon', pages: ['amazon', ...BASE] },
   app: { label: 'Application', pages: ['feuille', 'ventes', ...WEB] },
   site: { label: 'Site web', pages: WEB },
-  btp: { label: 'Entreprise du bâtiment', pages: ['chantiers', ...BASE] },
-  autre: { label: 'Autre', pages: BASE },
+  btp: { label: 'Entreprise du bâtiment', pages: ['chantiers', 'devis', 'materiel', ...BASE] },
+  autre: { label: 'Autre', pages: ['devis', ...BASE] },
 }
 export const ALWAYS: Page[] = ['apercu', 'assistant', 'reseaux', 'importer', 'journal']
 /** Les pages d'un dossier, rangées par usage */
-export const GROUPS: [string, Page[]][] = [['Vue d’ensemble', ['apercu']], ['Expert IA', ['assistant']], ['Travail', ['taches', 'calendrier', 'chantiers', 'feuille', 'notes']], ['Commerce', ['amazon', 'produits', 'ventes', 'argent']], ['Réseaux sociaux', ['reseaux']], ['Site et code', ['site', 'code', 'bugs', 'infra']], ['Dossier', ['fichiers', 'societe', 'contacts', 'acces', 'importer', 'journal']]]
+export const GROUPS: [string, Page[]][] = [['Vue d’ensemble', ['apercu']], ['Expert IA', ['assistant']], ['Travail', ['taches', 'calendrier', 'chantiers', 'materiel', 'feuille', 'notes']], ['Commerce', ['devis', 'amazon', 'produits', 'ventes', 'argent']], ['Réseaux sociaux', ['reseaux']], ['Site et code', ['site', 'code', 'bugs', 'infra']], ['Dossier', ['fichiers', 'societe', 'contacts', 'acces', 'importer', 'journal']]]
 export const pagesOf = (p: Project): Page[] => {
   const on = p.pages ?? KINDS[p.kind ?? 'site'].pages
   return ['apercu', 'assistant', ...(Object.keys(PAGES) as Page[]).filter(x => !ALWAYS.includes(x) && (on.includes(x) || x === 'bugs' && on.includes('code'))), 'reseaux', 'importer', 'journal']
@@ -154,9 +160,10 @@ export const STATES: Record<ItemType, Record<string, string>> = {
   fonction: { idee: 'Idée', prevu: 'Prévu', encours: 'En cours', livre: 'Livré' },
   env: { ligne: 'En service', travaux: 'En travaux', arret: 'Arrêté' }, base: { ligne: 'En service', test: 'Test', arret: 'Arrêtée' }, service: { ligne: 'Actif', essai: 'À l’essai', arret: 'Arrêté' }, commande: { ok: 'Prête' },
   reseau: { actif: 'Actif', creer: 'À créer', pause: 'En pause' }, post: { idee: 'Idée', prepa: 'En préparation', pret: 'Prête', publie: 'Publiée' },
+  rdv: { prevu: 'Prévu', fait: 'Passé', annule: 'Annulé' }, piece: { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé' }, materiel: { service: 'En service', sorti: 'Prêté ou sorti', panne: 'En panne', arret: 'Vendu ou jeté' },
 }
 export const ENVS: Record<string, string> = { prod: 'Production', preprod: 'Préproduction', dev: 'Développement' }
-export const ITEM_PAGE: Record<ItemType, Page> = { bug: 'bugs', offre: 'amazon', achat: 'amazon', chantier: 'chantiers', produit: 'produits', fonction: 'feuille', env: 'infra', base: 'infra', service: 'infra', commande: 'code', reseau: 'reseaux', post: 'reseaux' }
+export const ITEM_PAGE: Record<ItemType, Page> = { bug: 'bugs', offre: 'amazon', achat: 'amazon', chantier: 'chantiers', produit: 'produits', fonction: 'feuille', env: 'infra', base: 'infra', service: 'infra', commande: 'code', reseau: 'reseaux', post: 'reseaux', rdv: 'calendrier', piece: 'devis', materiel: 'materiel' }
 
 /** Points à contrôler sur un site. Aide-mémoire, pas un avis juridique. */
 export const AUDIT: { group: string; kinds?: Kind[]; items: [string, string][] }[] = [

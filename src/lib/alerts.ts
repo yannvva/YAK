@@ -16,16 +16,20 @@ export const unique = (l: Alert[]) => { const seen = new Set<string>(); return l
 export type Level = 'urgent' | 'soon' | 'info'
 export type Alert = { key: string; level: Level; text: string; date?: string; projectId?: string; page: Page | 'modifier'; event?: string }
 export const LEVELS: Record<Level, string> = { urgent: 'Urgent', soon: 'Bientôt', info: 'À savoir' }
-const PAGE: Record<string, Page> = { deadline: 'calendrier', task: 'taches', domain: 'site', chantier: 'chantiers', secret: 'acces', backup: 'infra', kbis: 'societe', invoice: 'argent', achat: 'amazon', mail: 'contacts', post: 'reseaux', doc: 'fichiers' }
+const PAGE: Record<string, Page> = { deadline: 'calendrier', task: 'taches', domain: 'site', chantier: 'chantiers', secret: 'acces', backup: 'infra', kbis: 'societe', invoice: 'argent', achat: 'amazon', mail: 'contacts', post: 'reseaux', doc: 'fichiers', rdv: 'calendrier', materiel: 'materiel' }
 
 /** Tout ce qui demande une action, du plus urgent au moins urgent */
 export const snoozed = (d: Data, now: string) => allAlerts(d, now).filter(a => (d.projects.find(p => p.id === a.projectId)?.snooze?.[a.key] ?? '') > now)
 export const alerts = (d: Data, now: string) => allAlerts(d, now).filter(a => !((d.projects.find(p => p.id === a.projectId)?.snooze?.[a.key] ?? '') > now))
-function allAlerts(d: Data, now: string): Alert[] {
+// Plusieurs écrans demandent la même liste pour les mêmes données : un seul calcul
+const kept = new WeakMap<Data, { now: string; l: Alert[] }>()
+function allAlerts(d: Data, now: string): Alert[] { const k = now + new Date().toISOString().slice(0, 16), h = kept.get(d); if (h?.now === k) return h.l; const l = findAlerts(d, now); kept.set(d, { now: k, l }); return l }
+function findAlerts(d: Data, now: string): Alert[] {
   const out: Alert[] = [], add = (level: Level, key: string, projectId: string | undefined, page: Alert['page'], text: string, x: Partial<Alert> = {}) => out.push({ key, level, projectId, page, text, ...x })
+  const open = new Set(d.money.filter(m => m.open && waiting(m, now)).map(m => m.id))
   const idle = new Set(d.projects.filter(p => p.status === 'pause').map(p => p.id))
   // Un projet en pause ne réclame plus rien, sauf ce qui coûte : factures, échéances, domaines et accès
-  for (const e of events(d, now, addDays(now, 45)).filter(e => !idle.has(e.projectId ?? '') || ['invoice', 'deadline', 'domain', 'secret', 'doc'].includes(e.kind))) if (e.kind !== 'payment' && e.kind !== 'litige' && e.kind !== 'kbis' && !e.later && !(e.kind === 'invoice' && d.money.some(m => m.id === e.id && waiting(m, now))) && (e.kind === 'domain' || e.date <= addDays(now, 14))) add(e.kind === 'post' || idle.has(e.projectId ?? '') || e.kind === 'task' && d.tasks.find(t => t.id === e.id)?.wait !== undefined ? 'soon' : e.date < now ? 'urgent' : e.date <= addDays(now, 2) ? 'urgent' : 'soon', e.key, e.projectId, PAGE[e.kind], idle.has(e.projectId ?? '') ? `${e.title} (projet en pause)` : e.title, { date: e.date, event: e.key })
+  for (const e of events(d, now, addDays(now, 45)).filter(e => !idle.has(e.projectId ?? '') || ['invoice', 'deadline', 'domain', 'secret', 'doc'].includes(e.kind))) if (e.kind !== 'payment' && e.kind !== 'litige' && e.kind !== 'kbis' && !e.later && !(e.kind === 'invoice' && open.has(e.id)) && (e.kind !== 'rdv' || e.date <= addDays(now, 1)) && (e.kind === 'domain' || e.date <= addDays(now, 14))) add(e.kind === 'post' || idle.has(e.projectId ?? '') || e.kind === 'task' && d.tasks.find(t => t.id === e.id)?.wait !== undefined ? 'soon' : e.date < now ? 'urgent' : e.date <= addDays(now, 2) ? 'urgent' : 'soon', e.key, e.projectId, PAGE[e.kind], idle.has(e.projectId ?? '') ? `${e.title} (projet en pause)` : e.title, { date: e.date, event: e.key })
   for (const p of d.projects) {
     if (p.status === 'pause') continue
     // Un relevé d'une ancienne adresse, d'un ancien dépôt ou d'un ancien Supabase ne compte plus

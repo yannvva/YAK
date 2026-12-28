@@ -77,10 +77,14 @@ export function safeUrl(s?: string): string | undefined {
 }
 export const hostOf = (s?: string) => { const u = safeUrl(s); return u ? new URL(u).hostname.replace(/^www\./, '') : '' }
 
-export type Event = { key: string; date: string; title: string; kind: 'deadline' | 'task' | 'payment' | 'domain' | 'chantier' | 'secret' | 'backup' | 'kbis' | 'litige' | 'invoice' | 'achat' | 'mail' | 'post' | 'doc'; projectId?: string; id: string; amount?: number; /** répétition à venir : à voir, pas encore à cocher */ later?: boolean }
+export type Event = { key: string; date: string; title: string; kind: 'deadline' | 'task' | 'payment' | 'domain' | 'chantier' | 'secret' | 'backup' | 'kbis' | 'litige' | 'invoice' | 'achat' | 'mail' | 'post' | 'doc' | 'rdv' | 'materiel'; /** rendez-vous */ at?: string; dur?: number; place?: string; projectId?: string; id: string; amount?: number; /** répétition à venir : à voir, pas encore à cocher */ later?: boolean }
 
 /** Tout ce qui arrive (ou est en retard), tous projets confondus */
+const agenda = new WeakMap<Data, Map<string, Event[]>>()
 export function events(d: Data, from: string, to: string): Event[] {
+  let m = agenda.get(d); if (!m) agenda.set(d, m = new Map()); const k = from + to; let l = m.get(k); if (!l) m.set(k, l = findEvents(d, from, to)); return l.slice()
+}
+function findEvents(d: Data, from: string, to: string): Event[] {
   const out: Event[] = []
   for (const x of d.deadlines) if (!x.done && x.repeat !== 'none') for (let n = nextDate(x.date, x.repeat, x.anchor); n <= to; n = nextDate(n, x.repeat, x.anchor)) if (n >= from) out.push({ key: 'd' + x.id + n, id: x.id, date: n, title: x.title, kind: 'deadline', projectId: x.projectId, later: true })
   for (const x of d.deadlines) if (!x.done && x.date <= to) out.push({ key: 'd' + x.id, id: x.id, date: x.date, title: x.title, kind: 'deadline', projectId: x.projectId })
@@ -95,23 +99,31 @@ export function events(d: Data, from: string, to: string): Event[] {
   for (const x of d.items) if (x.type === 'post' && x.state !== 'publie' && x.start && x.start <= to) out.push({ key: 'p' + x.id, id: x.id, date: x.start, title: `Publier : ${x.title}`, kind: 'post', projectId: x.projectId })
   for (const x of d.items) if (x.type === 'achat' && x.end && (x.state === 'commande' || x.state === 'route') && x.end <= to) out.push({ key: 'h' + x.id, id: x.id, date: x.end, title: `Réception prévue : ${x.title}`, kind: 'achat', projectId: x.projectId, amount: x.amount })
   for (const x of d.items) if (x.type === 'base' && d.projects.find(p => p.id === x.projectId)?.status !== 'pause' && x.every && x.state !== 'arret') { const next = x.backup ? addDays(x.backup, x.every) : x.createdAt.slice(0, 10); if (next <= to) out.push({ key: 'b' + x.id, id: x.id, date: next, title: `Sauvegarder ${x.title}`, kind: 'backup', projectId: x.projectId }) }
+  for (const x of d.items) if (x.type === 'rdv' && x.state === 'prevu' && x.start && x.start >= from && x.start <= to) out.push({ key: 'r' + x.id, id: x.id, date: x.start, title: `${x.at ? x.at.replace(':', ' h ') + ' : ' : ''}${x.title}`, kind: 'rdv', projectId: x.projectId, at: x.at, dur: x.dur, place: x.place })
+  for (const x of d.items) if (x.type === 'materiel' && x.state !== 'arret') { if (x.every) { const n = addDays(x.backup ?? x.createdAt.slice(0, 10), x.every); if (n <= to) out.push({ key: 'e' + x.id, id: x.id, date: n, title: `Entretien : ${x.title}`, kind: 'materiel', projectId: x.projectId }) } if (x.end && x.end >= from && x.end <= to) out.push({ key: 'g' + x.id, id: x.id, date: x.end, title: `Fin de garantie : ${x.title}`, kind: 'materiel', projectId: x.projectId }) }
   for (const s of d.sync) for (const x of s.sales?.live ? s.sales.disputes : []) if (x.due && x.due.slice(0, 10) <= to) out.push({ key: 'li' + x.id, id: x.id, date: x.due.slice(0, 10), title: 'Répondre au litige Stripe', kind: 'litige', projectId: s.projectId })
   for (const c of d.companies) if (c.kbisDate) { const end = addMonths(c.kbisDate, 3); if (end <= to) out.push({ key: 'k' + c.id, id: c.id, date: end, title: `Renouveler le Kbis de ${c.name}`, kind: 'kbis', projectId: d.projects.find(p => p.companyId === c.id)?.id }) }
   for (const x of d.secrets) if (x.expires && x.expires <= to) out.push({ key: 's' + x.id, id: x.id, date: x.expires, title: `Renouveler l’accès ${x.label}`, kind: 'secret', projectId: x.projectId })
   for (const c of d.checks) if (c.domainExpires && c.domainExpires.slice(0, 10) <= to && d.projects.some(p => p.id === c.id && p.status !== 'pause' && safeUrl(p.url) === safeUrl(c.url)))
     out.push({ key: 'c' + c.id, id: c.id, date: c.domainExpires.slice(0, 10), title: `Le domaine ${hostOf(c.url)} expire`, kind: 'domain', projectId: c.id })
-  return out.sort((a, b) => a.date.localeCompare(b.date))
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? '99').localeCompare(b.at ?? '99'))
 }
 
+const fmts = new Map<string, Intl.DateTimeFormat>()
+/** Même résultat que toLocaleString, sans reconstruire le format à chaque ligne */
+export const frDate = (d: Date, o: Intl.DateTimeFormatOptions) => { const k = JSON.stringify(o); let f = fmts.get(k); if (!f) fmts.set(k, f = new Intl.DateTimeFormat('fr-FR', o)); return f.format(d) }
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 /** Attend les écritures, mais pas au-delà de 6 secondes hors ligne : elles sont déjà en file et partiront au retour du réseau */
 export const landed = (jobs: Promise<unknown>[]) => Promise.race([Promise.all(jobs), new Promise((ok, ko) => setTimeout(() => navigator.onLine ? Promise.all(jobs).then(ok, ko) : ok(0), 6000))])
 export type Hit = { secret?: string; url?: string; key: string; type: string; title: string; sub: string; projectId?: string; page: string; /** fiche à ouvrir directement */ coll?: Coll; id?: string }
+// Les textes déjà préparés ne le sont pas de nouveau à chaque lettre tapée
+let texts = new Map<string, string>()
+const folded = (s: string) => { let f = texts.get(s); if (f === undefined) { if (texts.size > 40_000) texts = new Map(); texts.set(s, f = fold(s)) } return f }
 export function search(d: Data, q: string): Hit[] {
   const words = fold(q).split(/\s+/).filter(Boolean)
   if (!words.length) return []
   const name = (id?: string) => d.projects.find(p => p.id === id)?.name ?? 'Sans projet'
-  const hit = (...s: (string | undefined)[]) => { const t = fold(s.filter(Boolean).join(' ')); const flat = t.replace(/[\s.]+/g, ''); return words.every(w => t.includes(w) || /^\d{6,}$/.test(w) && flat.includes(w)) }
+  const hit = (...s: (string | undefined)[]) => { const t = folded(s.filter(Boolean).join(' ')); const flat = t.replace(/[\s.]+/g, ''); return words.every(w => t.includes(w) || /^\d{6,}$/.test(w) && flat.includes(w)) }
   const out: Hit[] = []
   for (const p of d.projects) if (hit(p.name, p.url, p.description, p.company, p.siret, p.repo, p.stack, p.host, p.registrar, p.notes, ...(p.links ?? []).map(l => l.label))) out.push({ key: p.id, type: 'Projet', title: p.name, sub: hostOf(p.url), projectId: p.id, page: 'projet/' + p.id })
   const add = (coll: Coll, type: string, page: string, id: string, title: string, pid?: string, extra?: string) => { if (hit(title, extra, pid && name(pid))) out.push({ key: type + id, type, title, sub: name(pid), projectId: pid, page, coll, id }) }
@@ -119,8 +131,8 @@ export function search(d: Data, q: string): Hit[] {
   d.deadlines.filter(t => !t.done).forEach(t => add('deadlines', 'Échéance', 'echeances', t.id, t.title, t.projectId, t.category))
   d.money.forEach(t => add('money', t.open ? 'Facture' : 'Argent', t.open ? 'argent/factures' : 'argent', t.id, t.label, t.projectId, `${t.who ?? ''} ${t.ref ?? ''}`))
   d.docs.forEach(t => add('docs', 'Document', 'documents', t.id, t.title, t.projectId, t.category))
-  d.contacts.forEach(t => add('contacts', 'Contact', 'contacts', t.id, t.name, t.projectId, `${t.role ?? ''} ${t.email ?? ''} ${t.phone ?? ''}`))
-  d.items.forEach(t => add('items', { chantier: 'Chantier', produit: 'Produit', fonction: 'Fonction', env: 'Environnement', base: 'Base de données', service: 'Service', commande: 'Commande', bug: 'Bug', offre: 'Produit Amazon', achat: 'Achat fournisseur', reseau: 'Réseau social', post: 'Publication' }[t.type], t.projectId ? `projet/${t.projectId}/${ITEM_PAGE[t.type]}` : 'accueil', t.id, t.title, t.projectId, `${t.client ?? ''} ${t.place ?? ''} ${t.note ?? ''} ${t.asin ?? ''} ${t.sku ?? ''}`))
+  d.contacts.forEach(t => add('contacts', 'Contact', 'contacts', t.id, t.name, t.projectId, `${t.org ?? ''} ${t.role ?? ''} ${t.email ?? ''} ${t.phone ?? ''}`))
+  d.items.forEach(t => add('items', { chantier: 'Chantier', produit: 'Produit', fonction: 'Fonction', env: 'Environnement', base: 'Base de données', service: 'Service', commande: 'Commande', bug: 'Bug', offre: 'Produit Amazon', achat: 'Achat fournisseur', reseau: 'Réseau social', post: 'Publication', rdv: 'Rendez-vous', piece: 'Devis ou facture', materiel: 'Matériel' }[t.type], t.projectId ? `projet/${t.projectId}/${ITEM_PAGE[t.type]}` : 'accueil', t.id, t.title, t.projectId, `${t.client ?? ''} ${t.place ?? ''} ${t.note ?? ''} ${t.asin ?? ''} ${t.sku ?? ''} ${t.ref ?? ''}`))
   d.notes.forEach(t => add('notes', 'Note', t.projectId ? `projet/${t.projectId}/notes` : 'accueil', t.id, t.title || 'Sans titre', t.projectId, t.body))
   d.companies.forEach(t => { if (hit(t.name, t.siren, t.siret, t.manager)) out.push({ key: t.id, type: 'Société', title: t.name, sub: t.siren ?? '', page: 'societes' }) })
   d.mailboxes.forEach(t => add('mailboxes', 'E-mail', 'emails', t.id, t.address, t.projectId, t.usage))

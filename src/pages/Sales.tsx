@@ -4,41 +4,13 @@ import { useApp } from '../ctx'
 import { Card } from '../parts'
 import { Confirm, day, Empty, Modal } from '../ui'
 import { UnlockModal } from './Vault'
-import { seal, unseal } from '../lib/vault'
+import { seal } from '../lib/vault'
 import { cash, isReadKey, readSales, REASON } from '../lib/stripe'
-import { addDays, ago, monthRange, today } from '../lib/logic'
-import type { Money, Project, Sales, Sync } from '../types'
+import { ago, today } from '../lib/logic'
+import type { Project, Sales } from '../types'
+import { book, DayBars, keyId, salesOf, useStripe } from '../bits'
 
-const keyId = (p: Project) => 'cx-stripe-' + p.id, STALE = 15 * 60_000
-export const salesOf = (l: Sync[], p: Project) => l.find(s => s.id === 'st-' + p.id)
-export function useStripe() {
-  const { data, vault, store, demo, toast, save } = useApp(), [busy, setBusy] = useState<Record<string, boolean>>({})
-  async function sync(p: Project, quiet?: boolean) {
-    const s = data.secrets.find(x => x.id === keyId(p))
-    if (demo) { if (!quiet) toast('Les ventes réelles s’affichent dans ta version installée'); return }
-    if (!s || !vault) return
-    setBusy(b => ({ ...b, [p.id]: true }))
-    const base = { id: 'st-' + p.id, projectId: p.id, at: new Date().toISOString() }
-    try {
-      const sales = await readSales((await unseal(vault, s)).password, fetch, Date.now(), p.stripeBook ? lastBooked(data.money, p) : '')
-      await store.save('sync', { ...base, sales })
-      if (p.stripeBook) book(p, sales, save)
-    } catch (e) { if (!quiet) toast((e as Error).message, true); const old = salesOf(data.sync, p); if (navigator.onLine) store.save('sync', { ...base, at: old?.sales ? old.at : base.at, sales: old?.sales, error: (e as Error).message }).catch(() => {}) } finally { setBusy(b => ({ ...b, [p.id]: false })) }
-  }
-  return { busy, sync, locked: !vault, has: (p: Project) => demo ? !!salesOf(data.sync, p) : data.secrets.some(x => x.id === keyId(p)) }
-}
-/** Dernier mois déjà reporté : la lecture repart de là pour ne sauter aucun mois */
-const lastBooked = (l: Money[], p: Project) => l.filter(m => m.id.startsWith(`stripe-${p.id}-`)).map(m => m.id.slice(-7)).sort().pop() ?? ''
-/** Une ligne par mois dans Argent, réécrite à chaque lecture : jamais de doublon */
-function book(p: Project, s: Sales, save: ReturnType<typeof useApp>['save']) {
-  if (s.currency !== 'eur' || s.partial || !s.live) return
-  const cur = today().slice(0, 7)
-  for (const m of Object.keys(s.months)) save('money', { id: `stripe-${p.id}-${m}`, label: 'Ventes Stripe', projectId: p.id, kind: 'income', amount: Math.max(0, s.months[m]), date: m === cur ? today() : monthRange(m)[1], repeat: 'none', createdAt: new Date().toISOString() })
-}
-export function DayBars({ days, from, currency }: { days: number[]; from: string; currency: string }) {
-  const [at, setAt] = useState<number | null>(null), top = Math.max(1, ...days), sum = days.reduce((a, b) => a + b, 0)
-  return <div className="daybars"><div className="wbars" onPointerLeave={() => setAt(null)} role="img" aria-label={`Ventes des ${days.length} derniers jours : ${cash(sum, currency)} au total, ${cash(top, currency)} le meilleur jour`}>{days.map((v, i) => <span key={i} onPointerEnter={() => setAt(i)}><i style={{ height: `${Math.max(0, v) / top * 100}%` }} /></span>)}</div><p className="ends">{at === null ? <><span>{day(from)}</span><span>aujourd’hui</span></> : <span>{day(addDays(from, at))} : {cash(days[at], currency)}</span>}</p></div>
-}
+const STALE = 15 * 60_000
 function KeyForm({ p, onClose }: { p: Project; onClose(): void }) {
   const { vault, save, toast, store } = useApp(), [v, setV] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   async function submit(e: FormEvent) {

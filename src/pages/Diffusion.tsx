@@ -3,10 +3,10 @@ import { Copy, Megaphone, Plus, Radio, Send } from 'lucide-react'
 import { newId, useApp, type Change } from '../ctx'
 import { AppIcon } from '../parts'
 import { Empty, FORMS, Modal, Segment, type FormColl } from '../ui'
-import { useCopy } from './Vault'
 import { payload, PRESETS, reaches, slug, snippet, spot, STYPE } from '../lib/shared'
 import { ago, parseAmount, safeUrl, today } from '../lib/logic'
 import { PAGES, KINDS, type Page, type Project, type Shared, type SharedType } from '../types'
+import { useCopy } from '../bits'
 
 const flip = <T,>(l: T[], x: T) => l.includes(x) ? l.filter(y => y !== x) : [...l, x]
 /** Un réglage écrit une fois, envoyé à tous les sites et à tous les dossiers choisis */

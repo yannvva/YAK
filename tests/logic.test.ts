@@ -91,7 +91,9 @@ test('Supabase, Drive et raccourcis', async () => {
 
 import * as ST from '../src/lib/stripe.ts'
 import * as C from '../src/lib/company.ts'
-import * as A from '../src/lib/alerts.ts'
+import * as A0 from '../src/lib/alerts.ts'
+// L'application crée un nouvel objet à chaque changement ; les tests modifient le leur, d'où cette copie
+const A = { ...A0, alerts: ((d, n) => A0.alerts({ ...d }, n)) as typeof A0.alerts }
 import { brief } from '../src/lib/brief.ts'
 test('Stripe simulé : pages, remboursements, devises, litiges', async () => {
   const now = new Date(2026, 11, 28, 12).getTime(), c = (id: string, days: number, amount: number, x = {}) => ({ id, created: Math.floor((now - days * 864e5) / 1000), amount, amount_refunded: 0, currency: 'eur', status: 'succeeded', captured: true, description: 'Commande a@b.fr 1', ...x }), urls: string[] = []

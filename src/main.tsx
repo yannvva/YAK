@@ -16,10 +16,11 @@ const Cloud = __DEMO__ ? null : import.meta.env.VITE_SUPABASE_URL ? lazy(() => i
 function Root() {
   if (Cloud) return import.meta.env.VITE_SUPABASE_URL || import.meta.env.VITE_FIREBASE_API_KEY ? <Suspense fallback={<Splash />}><Cloud /></Suspense>
     : <div className="gate"><h1>Il manque la base de données</h1><p>Lance « npm run configurer:supabase » dans le dossier du projet, puis redémarre.</p></div>
-  return <AppProvider store={demo} demo><App onReset={demo.reset} /></AppProvider>
+  return <AppProvider store={demo!} demo><App onReset={demo!.reset} /></AppProvider>
 }
 if (readTheme() !== 'auto') applyTheme(readTheme())
-const demo = demoStore()
+const demo = __DEMO__ ? demoStore() : null
+if (!__DEMO__ && import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>)
 
 // Le reflet du verre suit la main, sans rien redessiner d'autre

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../ctx'
-import { Confirm, Modal, Segment } from '../ui'
+import { Confirm, Modal, Segment, useMore } from '../ui'
+import type { Coll, Trash } from '../types'
 import { readBackup, whyNot, SAVED, type Backup } from '../lib/backup'
 import { openVault, seal, unseal } from '../lib/vault'
 import { UnlockModal } from './Vault'
@@ -52,11 +53,17 @@ export function Settings({ email, onLogout, onReset, account, sub }: { sub?: str
     {tab === 'connexions' && <Connections />}
     {tab === 'ia' && <AiSettings />}
     {tab === 'mail' && <MailSettings />}
-    {tab === 'sauvegarde' && <section className="card set"><h2>Sauvegarde</h2><p>{last ? `Dernière sauvegarde : ${ago(last)}.` : 'Aucune sauvegarde pour l’instant.'}{(!last || Date.now() - +new Date(last) > 30 * 864e5) && <strong className="err"> Fais-en une maintenant.</strong>}</p><p>Un fichier avec tous tes projets. Les mots de passe y restent chiffrés : il faudra ton mot de passe maître pour les relire.</p><div className="btns"><button className="btn" onClick={backup}>Télécharger la sauvegarde</button><label className="btn ghost">Restaurer un fichier<input type="file" accept="application/json,.json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const r = readBackup(await f.text()); if (r) setRows(r); else toast(whyNot, true) }} /></label></div></section>}
+    {tab === 'sauvegarde' && <section className="card set"><h2>Sauvegarde</h2><p>{last ? `Dernière sauvegarde : ${ago(last)}.` : 'Aucune sauvegarde pour l’instant.'}{(!last || Date.now() - +new Date(last) > 30 * 864e5) && <strong className="err"> Fais-en une maintenant.</strong>}</p><p>Un fichier avec tous tes projets. Les mots de passe y restent chiffrés : il faudra ton mot de passe maître pour les relire.</p><div className="btns"><button className="btn" onClick={backup}>Télécharger la sauvegarde</button><label className="btn ghost">Restaurer un fichier<input type="file" accept="application/json,.json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const r = readBackup(await f.text()); if (r) setRows(r); else toast(whyNot, true) }} /></label></div></section>}{tab === 'sauvegarde' && <Bin />}
     </div>{rows && <Restore b={rows} onClose={() => setRows(null)} />}
   </>
 }
 
+const KIND_OF: Partial<Record<Coll, string>> = { projects: 'Projet', tasks: 'Tâche', deadlines: 'Échéance', money: 'Argent', docs: 'Document', contacts: 'Contact', companies: 'Société', mailboxes: 'Adresse e-mail', items: 'Fiche', notes: 'Note', comments: 'Message', agents: 'Agent', memories: 'Souvenir', shared: 'Élément commun', library: 'Dépôt' }
+function Bin() {
+  const { data, store, toast } = useApp(), l = [...data.trash].sort((a, b) => b.at.localeCompare(a.at)), [shown, more] = useMore(l, 20), [sure, setSure] = useState(false)
+  const back = (t: Trash) => { const clash = t.rows.filter(r => (data[r.c] as { id: string }[]).some(x => x.id === r.item.id)); Promise.all(t.rows.filter(r => !clash.includes(r)).map(r => store.save(r.c, r.item))).then(() => store.remove([['trash', t.id]])).then(() => toast(`${t.name} : remis en place`), e => toast((e as Error).message, true)) }
+  return <section className="card set"><h2>Corbeille</h2><p>Ce que tu supprimes reste ici 30 jours. Les mots de passe et les fichiers envoyés sont effacés tout de suite.</p>{l.length ? <><ul className="mini">{shown.map(t => <li key={t.id}><span className="grow">{t.name}<small>{KIND_OF[t.rows[0]?.c] ?? 'Élément'}{t.rows.length > 1 && ` et ${t.rows.length - 1} élément${t.rows.length > 2 ? 's' : ''} lié${t.rows.length > 2 ? 's' : ''}`}, supprimé {ago(t.at)}</small></span><button className="btn ghost sm" onClick={() => back(t)}>Restaurer</button></li>)}</ul>{more}<div className="btns"><button className="btn ghost" onClick={() => setSure(true)}>Vider la corbeille</button></div></> : <p className="quiet">La corbeille est vide.</p>}{sure && <Confirm title="Vider la corbeille ?" text={`${l.length} suppression${l.length > 1 ? 's' : ''} ne pourr${l.length > 1 ? 'ont' : 'a'} plus être annulée${l.length > 1 ? 's' : ''}.`} action="Vider" onClose={() => setSure(false)} onYes={() => { store.remove(l.map(t => ['trash', t.id])).then(() => toast('Corbeille vidée'), e => toast((e as Error).message, true)) }} />}</section>
+}
 /** Écrit une sauvegarde contrôlée. Les accès sont rechiffrés avec la clé du coffre actuel, qui n'est jamais remplacée. */
 function Restore({ b, onClose }: { b: Backup; onClose(): void }) {
   const { data, store, vault, metaSure, toast } = useApp(), [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false), has = b.secrets.length > 0 && !!b.meta, cur = data.meta[0]

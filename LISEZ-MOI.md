@@ -190,3 +190,14 @@ Règle d'abord une alerte de budget dans Google Cloud.
 - **Relier un site avec Supabase** : la ligne à coller contient maintenant ton identifiant. Copie-la de nouveau dans Diffusion si tu l'avais déjà posée.
 
 `publier-github.cmd` envoie cette version sur ton dépôt GitHub.
+
+## Nouveau dans la V10
+
+- **Vitesse** : premier fichier presque divisé par deux, lecture de la base en parallèle, longues listes affichées par morceaux, fond d'écran allégé. YAK s'ouvre aussi sans réseau après une première visite.
+- **Devis, factures et avoirs** : lignes, TVA par taux, numéro automatique par société, PDF, acompte, facture finale, autoliquidation du BTP. Une facture émise va seule dans Argent. Remplis d'abord l'adresse, le SIRET et la TVA de ta société. Ce n'est pas encore une facture électronique : elle passera par une plateforme agréée, obligatoire au 1er septembre 2027 pour les PME et micro-entreprises.
+- **Rendez-vous** : heure, durée, lieu, et export vers l'agenda du téléphone.
+- **Matériel** : véhicules et outils, garantie, entretien avec rappel.
+- **Corbeille** : Réglages, Sauvegarde. 30 jours pour restaurer.
+- **Champs en plus** : entreprise, SIREN et adresse d'un contact, numéro de marché d'un chantier, poste d'une dépense.
+
+Si tu avais déjà lancé `supabase/schema.sql`, relance-le : il ne supprime rien.

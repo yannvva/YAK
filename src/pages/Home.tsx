@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bot, Building2, CalendarClock, CircleAlert, CircleCheck, Clock, CreditCard, DatabaseBackup, ExternalLink, FileText, Globe, HardHat, KeyRound, LayoutGrid, List, Mail, Megaphone, Plus, ReceiptText, Search, ShieldAlert, Truck, Users, type LucideIcon } from 'lucide-react'
+import { Wrench, Bot, Building2, CalendarClock, CircleAlert, CircleCheck, Clock, CreditCard, DatabaseBackup, ExternalLink, FileText, Globe, HardHat, KeyRound, LayoutGrid, List, Mail, Megaphone, Plus, ReceiptText, Search, ShieldAlert, Truck, Users, type LucideIcon } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { fromFacts } from '../lib/known'
 import { BulkAdd } from './ProjectForm'
@@ -11,8 +11,8 @@ import { Invites, ShareModal } from './Share'
 import { infoOf } from './Info'
 import { fold } from '../lib/quick'
 import { KINDS, STATUS, type Coll, type Project, type Status } from '../types'
-import { ghOf, RunPill } from './Code'
 import { ago, addDays, daysBetween, events, parse, today, type Event } from '../lib/logic'
+import { RunPill, ghOf } from '../bits'
 
 /** Informations lues sur les sites, à ajouter d'un clic aux dossiers existants */
 function Found() {
@@ -22,7 +22,7 @@ function Found() {
   return <section className="card gapb"><header><h2>Trouvé sur tes sites</h2><span className="btns"><button className="btn ghost sm" onClick={() => setOpen(!open)}>{open ? 'Masquer' : 'Voir'} le détail</button><button className="btn sm" disabled={busy} onClick={go}>{busy ? 'Écriture…' : 'Compléter mes dossiers'}</button></span></header><p className="quiet">Descriptions, liens, contacts, offres et points à corriger de {l.map(x => x.p.name).join(', ')}. Rien de ce que tu as rempli ne change.</p>{open && <ul className="mini">{l.map(({ p, ops }) => <li key={p.id}><AppIcon p={p} size={28} /><span className="grow">{p.name}<small>{ops.map(o => o.label).join(', ')}</small></span></li>)}</ul>}</section>
 }
 export const FIRST_SITES = 'DCR\nplele.fr\nrytu.fr\nvanderksas.fr\nbearpop.fr'
-const ICON: Record<Event['kind'], LucideIcon> = { task: CircleCheck, deadline: CalendarClock, payment: CreditCard, chantier: HardHat, backup: DatabaseBackup, secret: KeyRound, domain: Globe, invoice: ReceiptText, kbis: Building2, litige: ShieldAlert, achat: Truck, mail: Mail, post: Megaphone, doc: FileText }
+const ICON: Record<Event['kind'], LucideIcon> = { task: CircleCheck, deadline: CalendarClock, payment: CreditCard, chantier: HardHat, backup: DatabaseBackup, secret: KeyRound, domain: Globe, invoice: ReceiptText, kbis: Building2, litige: ShieldAlert, achat: Truck, mail: Mail, post: Megaphone, doc: FileText, rdv: CalendarClock, materiel: Wrench }
 const RANK: Status[] = ['actif', 'encours', 'idee', 'pause'], SORTS = { urgence: 'Urgence d’abord', nom: 'Nom', activite: 'Activité récente', resultat: 'Résultat du mois' }
 /** Tout ce qui arrive, lisible sans légende : une frise par projet, ou une liste par période */
 function Planning({ ps, all, loose, forms }: { ps: Project[]; all: Event[]; loose: boolean; forms: Forms }) {

@@ -1,27 +1,20 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, CodeXml, Copy, ExternalLink, GitBranch, GitPullRequest, ListPlus, Lock, Plus, RefreshCw, Rocket, Tag as TagI } from 'lucide-react'
+import { CircleAlert, CodeXml, Copy, ExternalLink, GitBranch, GitPullRequest, ListPlus, Lock, Plus, RefreshCw, Rocket, Tag as TagI } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { AppIcon, Card } from '../parts'
 import { Empty, IconBtn, Modal, ProjectSelect, Segment, type Forms } from '../ui'
 import { Library } from './Library'
 import { AgentSkills } from './AgentSkills'
 import { ConnectButton, useFresh, useGithub } from '../connect'
-import { UnlockModal, useCopy } from './Vault'
+import { UnlockModal } from './Vault'
 import { myRepos, parseRepo, type RepoLine } from '../lib/github'
 import { vscodeClone, vscodeFolder } from '../lib/services'
 import { ago, hostOf, safeUrl } from '../lib/logic'
-import { COLORS, type Project, type RepoState, type Sync } from '../types'
+import { COLORS, type Project, type RepoState } from '../types'
+import { RunPill, ghOf, useCopy } from '../bits'
 
-const RUN: Record<string, [string, string]> = { success: ['Tests réussis', 'good'], failure: ['Tests en échec', 'bad'], timed_out: ['Tests trop longs', 'bad'], startup_failure: ['Tests en échec', 'bad'], cancelled: ['Tests annulés', ''], skipped: ['Tests ignorés', ''], action_required: ['Action demandée', 'warn'] }
-export function RunPill({ run }: { run: RepoState['run'] }) {
-  if (!run) return <span className="pill">Pas de tests</span>
-  const [l, k] = run.status !== 'completed' ? ['Tests en cours', 'warn'] : RUN[run.result ?? ''] ?? ['Tests terminés', '']
-  const I = k === 'good' ? CircleCheck : k === 'bad' ? CircleX : k === 'warn' ? CircleAlert : CircleDashed
-  return <span className={'pill ' + k}><I size={15} aria-hidden />{l}</span>
-}
 const DEPLOY: Record<string, [string, string]> = { success: ['En ligne', 'good'], failure: ['Échec', 'bad'], error: ['Échec', 'bad'], inactive: ['Remplacé', ''] }
 const deploy = (d: RepoState['deploy']) => d ? DEPLOY[d.state] ?? ['En cours', 'warn'] : null
-export const ghOf = (list: Sync[], p: Project) => { const s = list.find(x => x.id === 'gh-' + p.id); return s?.github && s.github.repo.toLowerCase() === parseRepo(p.repo)?.toLowerCase() ? s : s?.error ? { ...s, github: undefined } : undefined }
 const Out = ({ href, children }: { href: string; children: React.ReactNode }) => <a className="grow" href={safeUrl(href)} target="_blank" rel="noopener noreferrer">{children}</a>
 
 function Weeks({ g }: { g: RepoState }) {

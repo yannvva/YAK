@@ -4,7 +4,7 @@ import { useApp } from '../ctx'
 import { day, Empty, type FormColl, type Forms } from '../ui'
 import { ENVS, STATES, type Item, type Page, type Project } from '../types'
 import { addDays, hostOf, safeUrl, today } from '../lib/logic'
-import { ghOf } from './Code'
+import { ghOf } from '../bits'
 
 export function InfraPage({ p, forms, to, extra }: { p: Project; extra?: ReactNode; forms: Forms; to(x: Page | 'modifier'): void }) {
   const { data, save } = useApp(), now = today(), of = (t: string) => data.items.filter(i => i.type === t && i.projectId === p.id).sort((a, b) => Object.keys(ENVS).indexOf(a.env ?? '') - Object.keys(ENVS).indexOf(b.env ?? '') || a.title.localeCompare(b.title)), gh = ghOf(data.sync, p)?.github, keys = data.secrets.filter(s => s.projectId === p.id)

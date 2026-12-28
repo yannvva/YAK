@@ -2,9 +2,9 @@ import { Building2, Copy, ExternalLink, FileText, Plus } from 'lucide-react'
 import { useApp } from '../ctx'
 import { AppIcon } from '../parts'
 import { Empty, type Forms } from '../ui'
-import { useCopy } from './Vault'
 import { addDays, addMonths, daysBetween, parse, safeUrl, today } from '../lib/logic'
 import type { Company, Project } from '../types'
+import { useCopy } from '../bits'
 
 const full = (s: string) => parse(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 const group = (s?: string) => s?.replace(/^(\d{3})(\d{3})(\d{3})(\d*)$/, (_, a, b, c, d) => [a, b, c, d].filter(Boolean).join(' '))

@@ -5,8 +5,8 @@ import { AppIcon } from '../parts'
 import { Confirm, day, Empty, IconBtn, Modal, ProjectSelect, Segment, when } from '../ui'
 import { emailOk, expired, inviteText, RIGHTS, RUBS, suggested, type Right, type Activity, type Rub, type Share } from '../lib/team'
 import { ago, today } from '../lib/logic'
-import { useCopy } from './Vault'
 import type { Project } from '../types'
+import { useCopy } from '../bits'
 
 const LINKS = () => location.origin + location.pathname
 export const partsText = (l: Rub[]) => l.map(r => RUBS[r].label).join(', ')

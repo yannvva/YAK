@@ -7,10 +7,10 @@ import { LEVELS, snoozeTo, type Alert, type Level } from '../lib/alerts'
 import type { Finding } from '../lib/agents'
 import { events, addDays, today } from '../lib/logic'
 import { Chase, usePaid } from './Invoices'
-import { ghOf } from './Code'
 import { buyDraft, LEAD, reorder } from '../lib/amazon'
 import { published } from '../lib/social'
 import type { Money } from '../types'
+import { ghOf } from '../bits'
 
 export const LEVEL_ICON = { urgent: CircleAlert, soon: Clock, info: Info }
 export type Line = { key: string; level: Level; title: string; why?: string; due?: string; projectId?: string; page: Finding['page']; event?: string }

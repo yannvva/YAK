@@ -3,11 +3,12 @@ import { AtSign, CalendarCheck, Copy, ExternalLink, Eye, EyeOff, KeyRound, Lock,
 import { newId, useApp } from '../ctx'
 import { AppIcon, Board, Card, ServiceIcon } from '../parts'
 import { Confirm, day, Empty, IconBtn, Modal, ProjectSelect, useFilter, when, type Forms } from '../ui'
-import { UnlockModal, useClear, useCopy } from './Vault'
+import { UnlockModal, useClear } from './Vault'
 import { generate, seal, type Clear } from '../lib/vault'
 import { accountsOf, ADVICE, behind, foundOn, gaps, keyId, nextPosts, PACE, type Account, published } from '../lib/social'
 import { today } from '../lib/logic'
 import { KINDS, NETS, profileUrl, STATES, type Coll, type Item, type Project } from '../types'
+import { useCopy } from '../bits'
 
 const nb = (n: number) => n.toLocaleString('fr-FR')
 const Logo = ({ net, size = 22 }: { net: string; size?: number }) => <ServiceIcon host={NETS[net] ? new URL(NETS[net][1]).hostname : undefined} icon={AtSign} size={size} />

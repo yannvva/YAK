@@ -6,3 +6,5 @@
   Content-Security-Policy: script-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 /diffusion.js
   Access-Control-Allow-Origin: *
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

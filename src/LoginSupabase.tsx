@@ -1,4 +1,3 @@
-import LOGO from './logo.webp'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createClient, type Session } from '@supabase/supabase-js'
 import { AppProvider } from './ctx'
@@ -7,6 +6,7 @@ import { plainError, supaStore } from './lib/supa'
 import { googleToken } from './lib/google'
 import { idbCache } from './lib/cache'
 import type { TwoStep } from './pages/Settings'
+const LOGO = '/logo.webp' // déjà chargé par l'écran d'ouverture
 
 const env = import.meta.env
 const db = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_KEY, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
@@ -14,7 +14,7 @@ const GOOGLE = env.VITE_SUPABASE_GOOGLE === '1'
 const why = (e: { message?: string; code?: string } | null) => { const m = e?.message ?? '', c = e?.code ?? ''
   return /invalid_credentials|Invalid login/i.test(c + m) ? 'Adresse ou mot de passe incorrect' : /email_not_confirmed|not confirmed/i.test(c + m) ? 'Confirme d’abord ton adresse : ouvre le message reçu à l’inscription' : /over_.*rate|rate limit|too many/i.test(c + m) ? 'Trop d’essais. Attends quelques minutes.' : /weak_password|at least/i.test(c + m) ? 'Mot de passe trop simple : 12 caractères au minimum' : /mfa_verification|Invalid TOTP/i.test(c + m) ? 'Code incorrect ou expiré. Prends le code affiché maintenant.' : /mfa_.*disabled/i.test(c) ? 'Active d’abord « TOTP » dans Supabase, Authentication, Multi-Factor' : /signup_disabled/i.test(c) ? 'Les inscriptions sont fermées dans Supabase' : plainError(e).message }
 let live: { settle(): Promise<number>; clear(): Promise<void> } | null = null
-const logout = async () => { const left = await live?.settle(); if (left) throw new Error(`${left} changement${left > 1 ? 's' : ''} pas encore envoyé${left > 1 ? 's' : ''}. Attends le retour du réseau avant de te déconnecter.`); const { error } = await db.auth.signOut(); if (error) throw plainError(error); await live?.clear().catch(() => {}); for (const k of ['yvpro-lanceur', 'yvpro-tests']) localStorage.removeItem(k); location.replace(location.pathname) }
+const logout = async () => { const left = await live?.settle(); if (left) throw new Error(`${left} changement${left > 1 ? 's' : ''} pas encore envoyé${left > 1 ? 's' : ''}. Attends le retour du réseau avant de te déconnecter.`); const { error } = await db.auth.signOut(); if (error) throw plainError(error); await live?.clear().catch(() => {}); for (const k of ['yvpro-lanceur', 'yvpro-tests', 'yak-vu']) localStorage.removeItem(k); location.replace(location.pathname) }
 
 const good = (e: any) => { if (e) throw new Error(why(e)) }
 const verified = async () => { const { data, error } = await db.auth.mfa.listFactors(); good(error); return data!.totp.find(f => f.status === 'verified')?.id }
@@ -32,13 +32,13 @@ function openFile(e: MouseEvent) {
 }
 document.addEventListener('click', openFile, true); document.addEventListener('auxclick', openFile, true)
 export default function SupabaseRoot() {
-  const [s, setS] = useState<Session | null | undefined>(undefined), [reset, setReset] = useState(false), [ok, setOk] = useState<'?' | 'oui' | 'non' | string>('?'), uid = s?.user.id
+  const [s, setS] = useState<Session | null | undefined>(undefined), [reset, setReset] = useState(false), [ok, setOk] = useState<'?' | 'oui' | 'non' | string>('?'), uid = s?.user.id, known = !!uid && localStorage.getItem('yak-vu') === uid
   useEffect(() => { const { data } = db.auth.onAuthStateChange((e, x) => { if (e === 'PASSWORD_RECOVERY') setReset(true); setS(o => o && o.access_token === x?.access_token ? o : x) }); return () => data.subscription.unsubscribe() }, [])
-  const check = async () => { setOk('?'); try { const f = await verified(); if (f && (await db.auth.mfa.getAuthenticatorAssuranceLevel()).data?.currentLevel !== 'aal2') return setOk('code:' + f) } catch (e) { return setOk((e as Error).message) } db.rpc('bonjour').then(r => setOk(r.error ? r.error.code === 'PGRST202' ? 'sql' : plainError(r.error).message : r.data?.actif ? 'oui' : 'non')) }
+  const check = async () => { setOk(known ? 'oui' : '?'); const hi = db.rpc('bonjour').then(r => r); try { const f = await verified(); if (f && (await db.auth.mfa.getAuthenticatorAssuranceLevel()).data?.currentLevel !== 'aal2') return setOk('code:' + f) } catch (e) { return known ? undefined : setOk((e as Error).message) } hi.then(r => { if (known && r.error) return; if (r.data?.actif) localStorage.setItem('yak-vu', uid!); else localStorage.removeItem('yak-vu'); setOk(r.error ? r.error.code === 'PGRST202' ? 'sql' : plainError(r.error).message : r.data?.actif ? 'oui' : 'non') }) }
   useEffect(() => { if (uid) check() }, [uid])
-  const store = useMemo(() => uid && ok === 'oui' ? supaStore(db, uid, { google: googleToken, driveToken: c => googleToken([`https://www.googleapis.com/auth/drive.${c ? '' : 'metadata.'}readonly`]) }, idbCache(uid)) : null, [uid, ok])
+  const go = ok === 'oui' || ok === '?' && known, store = useMemo(() => uid && go ? supaStore(db, uid, { google: googleToken, driveToken: c => googleToken([`https://www.googleapis.com/auth/drive.${c ? '' : 'metadata.'}readonly`]) }, idbCache(uid)) : null, [uid, go])
   useEffect(() => { live = uid ? { settle: async () => store ? store.settle() : 0, clear: () => idbCache(uid).clear() } : null; return () => store?.stop() }, [store, uid])
-  if (s === undefined || uid && ok === '?') return <div className="gate"><p>Connexion…</p></div>
+  if (s === undefined || uid && ok === '?' && !known) return <div className="gate"><p>Connexion…</p></div>
   if (uid && ok.startsWith('code:')) return <Code id={ok.slice(5)} onOk={check} />
   if (reset && uid) return <NewPass onDone={() => setReset(false)} />
   if (!s) return <Login />

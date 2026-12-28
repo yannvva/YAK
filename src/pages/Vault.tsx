@@ -7,6 +7,7 @@ import { ServiceIcon } from '../parts'
 import { addDays, hostOf, safeUrl, today } from '../lib/logic'
 import { local, localToken } from '../lib/local'
 import { ENVS, NETS, profileUrl, type MailAnswer, type MailCall, type Coll, type Secret, type SecretType } from '../types'
+import { useCopy } from '../bits'
 
 const MIN = 12
 type F = { key: string; label: string; secret?: boolean; area?: boolean; gen?: boolean; need?: boolean; half?: boolean; select?: Record<string, string>; hint?: string }
@@ -53,15 +54,6 @@ export function UnlockModal({ onClose }: { onClose(): void }) {
   const { meta, vault } = useVaultGate()
   useEffect(() => { if (vault) onClose() }, [vault])
   return <Modal title={meta ? 'Ouvrir le coffre' : 'Créer ton coffre'} onClose={onClose}><Unlock bare /></Modal>
-}
-let wiping = 0
-export function useCopy() {
-  const { toast } = useApp()
-  return async (text: string, what: string, wipe?: boolean) => {
-    // Au bout de 30 secondes, on n'efface que notre secret : si tu as copié autre chose entre-temps, on n'y touche pas
-    const clean = async () => { try { if (await navigator.clipboard.readText() === text) { await navigator.clipboard.writeText(''); toast('Presse-papiers vidé') } } catch { toast('Pense à vider le presse-papiers : ton secret y est peut-être encore') } }
-    try { await navigator.clipboard.writeText(text); toast(`${what} : copié`); clearTimeout(wiping); if (wipe) wiping = window.setTimeout(() => { if (document.hasFocus()) clean(); else addEventListener('focus', clean, { once: true }) }, 30_000) } catch { toast('Copie bloquée par le navigateur', true) }
-  }
 }
 
 /** Réglages connus : lecture, envoi, port d'envoi */

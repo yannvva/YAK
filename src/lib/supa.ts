@@ -7,6 +7,7 @@ type Row = { proprio: string; coll: Coll; id: string; data: any }
 type Got = { proprio: string; proprio_nom: string; proprio_email: string; projet: any }
 const PAGE = 1000, NET = /fetch|network|Failed to|Load failed|aborted|timed? ?out/i
 /** Jamais mis en attente : un accès chiffré avec une ancienne clé serait perdu */ const LIVE: Coll[] = ['secrets', 'meta']
+const idle = (f: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => f(), { timeout: 3000 }); else f() }
 /** Une erreur de la base, dite clairement */
 export function plainError(e: { code?: string; message?: string } | null | undefined): Error {
   const m = e?.message ?? ''; return Object.assign(new Error(NET.test(m) ? 'Pas de connexion : rien n’a été enregistré' : e?.code === '42501' || /row-level security|permission denied/i.test(m) ? 'Tu n’as pas le droit de faire ce changement' : e?.code === '23505' ? 'Existe déjà' : /JWT|refresh token/i.test(m) ? 'Ta session a expiré : reconnecte-toi' : m || 'Erreur inconnue'), { code: NET.test(m) ? 'reseau' : e?.code })
@@ -22,7 +23,7 @@ export function supaStore(db: SupabaseClient, uid: string, extra: Partial<Store>
   // Changements faits hors ligne : gardés sur l'appareil, renvoyés dans l'ordre au retour du réseau
   let ops: [number, Op][] = [], sending: Promise<void> | null = null, loaded: Promise<void> | null = null, snapTimer: ReturnType<typeof setTimeout> | undefined, local0 = -1; const waits = new Set<(n: number, lost?: string) => void>()
   const emit = (c: Coll) => { if (ready) subs.get(c)?.next([...rows[c].values()].map(x => x.d), fresh); keep() }
-  const keep = () => { if (!cache || !fresh || snapTimer || stopped) return; snapTimer = setTimeout(() => { snapTimer = undefined; if (!stopped) cache.snap({ rows: COLLS.flatMap(c => [...rows[c]].map(([id, x]) => [c, id, x.o, x.d])), got }).catch(() => {}) }, 1500) }
+  const keep = () => { if (!cache || !fresh || snapTimer || stopped) return; snapTimer = setTimeout(() => { snapTimer = undefined; if (!stopped) idle(() => cache.snap({ rows: COLLS.flatMap(c => [...rows[c]].map(([id, x]) => [c, id, x.o, x.d])), got }).catch(() => {})) }, 1500) }
   const tell = (lost?: string) => waits.forEach(f => f(ops.length, lost)), waiting = (c: string, id: string) => ops.some(x => x[1].c === c && x[1].id === id)
   const put = (x: Op) => { const m = rows[x.c as Coll], was = m.get(x.id); if (x.k === 'remove') m.delete(x.id); else if (x.k === 'save') m.set(x.id, { o: x.o, d: x.d }); else if (was) { const d = { ...was.d, ...x.d }; x.gone?.forEach(k => delete d[k]); m.set(x.id, { o: was.o, d }) } }
   const park = async (x: Op) => { const n = await cache?.add(x).catch(() => undefined); ops.push([n ?? local0--, x]); tell(); again() }
@@ -41,16 +42,21 @@ export function supaStore(db: SupabaseClient, uid: string, extra: Partial<Store>
   /** Un projet à moi l'emporte toujours sur un dossier reçu qui porterait le même identifiant */
   const theirs = (pid?: string) => pid && !mine('projects', pid) ? got.find(g => g.projet.id === pid)?.proprio : undefined
   const ownerOf = (c: Coll, id: string, item?: any) => rows[c].get(id)?.o ?? (c === 'projects' ? uid : theirs(c === 'checks' ? id : item?.projectId) ?? uid)
+  /** Les gros groupes se lisent en même temps. On reprend après la dernière fiche lue : une suppression entre deux pages n'en fait sauter aucune. */
+  async function fetchAll(): Promise<[Row[], { data: any }]> {
+    touched.clear(); queue.forEach((_, k) => touched.add(k))
+    const part = async (l: Coll[]) => { const out: Row[] = []; for (let at = ''; ;) { let q = db.from('fiches').select('proprio,coll,id,data').in('coll', l); if (at) q = q.or(at); const r = await q.order('proprio').order('coll').order('id').limit(PAGE); bad(r); const x = r.data as Row[], z = x.at(-1); if (!z) return out; out.push(...x); if (x.length < PAGE && x.length < 200) return out; at = `proprio.gt.${z.proprio},and(proprio.eq.${z.proprio},coll.gt.${z.coll}),and(proprio.eq.${z.proprio},coll.eq.${z.coll},id.gt.${z.id})` } }
+    const big: Coll[] = ['tasks', 'money', 'items', 'journal', 'contacts', 'docs'], [d, ...l] = await Promise.all([db.rpc('dossiers_recus'), ...big.map(c => part([c])), part(COLLS.filter(c => !big.includes(c)))]); bad(d); return [l.flat(), d]
+  }
   /** Lit tout, par pages. Les règles de la base ne rendent que mes fiches et celles qu'on partage avec moi. */
   async function read() {
     await warm()
     // Compte suspendu, ou code de connexion demandé depuis : ne pas confondre avec un compte vide
+    const early = ops.length ? null : fetchAll(); early?.catch(() => {})
     const me = await db.rpc('bonjour'); bad(me); if (!me.data?.actif) { COLLS.forEach(c => rows[c].clear()); got = []; ready = fresh = false; await cache?.clear().catch(() => {}); ops = []; throw Object.assign(new Error('Ton accès est fermé, ou un code de connexion est maintenant demandé. Recharge la page.'), { code: 'ferme' }) }
     await flush()
-    const seen: Row[] = []; touched.clear(); queue.forEach((_, k) => touched.add(k))
-    // On reprend après la dernière fiche lue : une suppression entre deux pages n'en fait sauter aucune
-    for (let at = ''; ;) { let q = db.from('fiches').select('proprio,coll,id,data'); if (at) q = q.or(at); const r = await q.order('proprio').order('coll').order('id').limit(PAGE); bad(r); const l = r.data as Row[], z = l.at(-1); if (!z) break; seen.push(...l); at = `proprio.gt.${z.proprio},and(proprio.eq.${z.proprio},coll.gt.${z.coll}),and(proprio.eq.${z.proprio},coll.eq.${z.coll},id.gt.${z.id})` }
-    const d = await db.rpc('dossiers_recus'); bad(d); if (stopped) return
+    if (!early) { touched.clear(); queue.forEach((_, k) => touched.add(k)) }
+    const [seen, d] = await (early ?? fetchAll()); if (stopped) return
     const kept = [...touched].map(k => { const c = COLLS.find(y => k.startsWith(y + '/'))!, id = k.slice(c.length + 1); return { c, id, x: rows[c].get(id) } })
     for (const c of COLLS) rows[c].clear()
     for (const x of seen) if (sane(x) && (x.proprio === uid || !mine(x.coll, x.id))) rows[x.coll]?.set(x.id, { o: x.proprio, d: { ...x.data, id: x.id } })

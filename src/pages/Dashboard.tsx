@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Plus, AlarmClock, CircleCheck } from 'lucide-react'
 import { AskBar } from './Ask'
 import { Invites } from './Share'
@@ -15,10 +15,9 @@ import { runAgent } from '../lib/agents'
 import { alerts, snoozed, LEVELS, unique, type Level } from '../lib/alerts'
 import { cash } from '../lib/stripe'
 import { History } from './History'
-import { QuickAdd } from './Tasks'
-import { DayBars, salesOf, useStripe } from './Sales'
-import { UnlockModal } from './Vault'
-import { ghOf, RunPill } from './Code'
+import { QuickAdd } from '../bits'
+import { DayBars, RunPill, ghOf, salesOf, useStripe } from '../bits'
+const UnlockModal = lazy(() => import('./Vault').then(m => ({ default: m.UnlockModal })))
 
 type Block = 'demander' | 'chiffres' | 'priorites' | 'agenda' | 'factures' | 'amazon' | 'bugs' | 'code' | 'ventes' | 'resultats' | 'projets' | 'alertes' | 'historique'
 const BLOCKS: Record<Block, [string, string]> = { demander: ['Demander à YAK', 'Une question, une réponse calculée'], chiffres: ['Chiffres clés', 'Résultat, ventes, factures, tâches et sites'], priorites: ['À faire maintenant', 'Les actions les plus utiles, à régler sur place'], agenda: ['7 prochains jours', 'Tâches, échéances et paiements'], factures: ['À encaisser', 'Factures clients en attente'], amazon: ['Amazon', 'Ventes, gain net et réassort'], bugs: ['Bugs à corriger', 'Les plus graves d’abord'], code: ['Derniers push', 'Commits et état des tests'], ventes: ['Ventes Stripe', 'Les 30 derniers jours'], resultats: ['Résultat par projet', 'Le mois en cours'], projets: ['Tous les projets', 'Une ligne par dossier'], alertes: ['Alertes par dossier', 'Tout ce qui demande une action'], historique: ['Dernières mises à jour', 'Modifications, commits et mises en ligne'] }
@@ -71,5 +70,5 @@ export function Dashboard({ forms, onNew }: { forms: Forms; onNew(): void }) {
       {loose.length > 0 && <section className="card"><header><h2>Sans projet</h2></header><TodoList list={loose.map(lineOf)} forms={forms} tag={false} /></section>}
       {!level && groups.filter(g => !g.l.length).map(({ p }) => <section className="card calm" key={p.id}><header><h2><button onClick={() => go('projet/' + p.id)}><AppIcon p={p} size={34} />{p.name}</button></h2><span className="pill good"><CircleCheck size={15} aria-hidden />Tout va bien</span></header></section>)}
       {level && !shown.length && <p className="quiet">Rien dans cette catégorie.</p>}</div></>}
-    {on('historique') && <><h2 className="sub">Dernières mises à jour</h2><section className="card"><History ps={own.projects} max={8} plain /><button className="link" onClick={() => go('historique')}>Tout l’historique</button></section></>}{cust && <Custom value={blocks} onChange={keep} onClose={() => setCust(false)} />}{ask && <UnlockModal onClose={() => setAsk(false)} />}</>
+    {on('historique') && <><h2 className="sub">Dernières mises à jour</h2><section className="card"><History ps={own.projects} max={8} plain /><button className="link" onClick={() => go('historique')}>Tout l’historique</button></section></>}{cust && <Custom value={blocks} onChange={keep} onClose={() => setCust(false)} />}{ask && <Suspense fallback={null}><UnlockModal onClose={() => setAsk(false)} /></Suspense>}</>
 }
