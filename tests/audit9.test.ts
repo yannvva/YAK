@@ -7,7 +7,7 @@ import { nextBill } from '../src/lib/invoice.ts'
 import { quickTask } from '../src/lib/quick.ts'
 import { reply } from '../src/lib/answer.ts'
 import { COLLS, type Data } from '../src/types.ts'
-import { privateIp, publicUrl, ping } from '../functions/check.js'
+import { privateIp, publicUrl, ping } from '../commun/check.js'
 import { peopleOf } from '../src/lib/team.ts'
 import { sane } from '../src/lib/supa.ts'
 

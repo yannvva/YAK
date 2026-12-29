@@ -1,3 +1,4 @@
+import { agenda, command } from './change.ts'
 import type { Act, Data, Project } from '../types.ts'
 import { NETS, STATES } from '../types.ts'
 import { addDays, addMonths, ago, daysBetween, events, hostOf, monthlyCost, monthRange, occurrences, parse, totals } from './logic.ts'
@@ -10,12 +11,13 @@ import { cash } from './stripe.ts'
 import { taxOf } from './export.ts'
 import { fold, quickTask } from './quick.ts'
 import { redact } from './clean.ts'
+import { wise } from './wise.ts'
 
 /*
  * Réponses calculées sur les données, sans IA. Les chiffres sont exacts et chaque réponse mène à la page d'où ils viennent.
  * Quand une IA est reliée, elle reçoit ces mêmes calculs : elle rédige, elle ne compte pas.
  */
-export type Reply = { text: string; acts: Act[]; links: { title: string; page: string }[]; topic: Topic }
+export type Reply = { text: string; acts: Act[]; links: { title: string; page: string }[]; topic: Topic; /** page à ouvrir tout de suite */ open?: string }
 export type Topic = 'ajout' | 'du' | 'payer' | 'relance' | 'plan' | 'attention' | 'argent' | 'ventes' | 'amazon' | 'stock' | 'site' | 'code' | 'bugs' | 'taches' | 'dates' | 'contact' | 'acces' | 'reseaux' | 'societe' | 'manque' | 'nouveau' | 'chantier' | 'mails' | 'point' | 'aide' | 'docs' | 'abos'
 
 const eur = (c: number) => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: c % 100 ? 2 : 0 })
@@ -26,7 +28,7 @@ const pl = (n: number, one: string, many = one + 's') => `${n} ${n > 1 ? many : 
 const lines = (l: string[], max = 6) => [...l.slice(0, max).map(x => `• ${x}`), ...(l.length > max ? [`• et ${l.length - max} de plus`] : [])].join('\n')
 
 /** Distance limitée à 1 : une lettre en trop, en moins, changée ou deux inversées */
-export function close(a: string, b: string): boolean {
+function close(a: string, b: string): boolean {
   if (a === b) return true
   if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false
   let i = 0; while (i < a.length && a[i] === b[i]) i++
@@ -78,7 +80,7 @@ export function namedProjects(q: string, l: Project[]): Project[] {
   const w = plain(q).trim().split(' '); return l.filter(p => { const h = p.url ? fold(hostOf(p.url)).replace(/^www\./, '').split('.')[0] : ''; if (h.length > 3 && w.includes(h)) return true; const n = fold(p.name).replace(/[^a-z0-9]/g, ''); return n.length > 1 && (w.some(x => x === n || close(x, n)) || w.join('').includes(n) && n.length > 4) })
 }
 /** Période demandée : mois en cours par défaut */
-function period(q: string, now: string): { from: string; to: string; label: string; prev?: [string, string] } {
+export function period(q: string, now: string): { from: string; to: string; label: string; prev?: [string, string] } {
   const s = plain(q), m = now.slice(0, 7), last = addMonths(m + '-01', -1), name = (x: string) => parse(x).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }), M = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'], k = M.findIndex(x => s.includes(` ${x} `))
   const range = (from: string, to: string, label: string) => ({ from, to, label }), ks = M.map((x, i) => s.includes(` ${x} `) ? i : -1).filter(i => i >= 0), monday = addDays(now, -((parse(now).getDay() + 6) % 7)), exact = s.match(/ (20\d\d) /)?.[1], quarter = `${now.slice(0, 5)}${String(Math.floor((+now.slice(5, 7) - 1) / 3) * 3 + 1).padStart(2, '0')}-01`
   if (/ hier /.test(s)) return range(addDays(now, -1), addDays(now, -1), 'hier')
@@ -181,7 +183,8 @@ const DO: Record<Topic, (e: Env) => Out | null> = {
     return { text: l.length ? `${hit.length ? '' : 'Prochaines dates :\n'}${lines(l.map(e => `${e.title}${one ? '' : ` (${name(e.projectId)})`} : ${e.date < now ? `${pl(-daysBetween(now, e.date), 'jour')} de retard` : day(e.date, now)}`), 8)}` : 'Aucune date prévue dans les quatre prochains mois.', links: [['Calendrier', to(one?.id, 'calendrier', 'calendrier')]] }
   },
   contact({ q, d, mine, name, one, to }) {
-    const l = mine(d.contacts), w = plain(q).trim().split(' ').filter(x => x.length > 2), hit = l.filter(c => fold(`${c.name} ${c.role ?? ''}`).split(/[^a-z0-9]+/).some(t => t.length > 2 && w.some(x => x === t || close(x, t) || t.length > 4 && x.slice(0, 5) === t.slice(0, 5)))), s = hit.length ? hit : l
+    const l = mine(d.contacts), w = plain(q).trim().split(' ').filter(x => x.length > 2), hit = l.filter(c => fold(`${c.name} ${c.role ?? ''}`).split(/[^a-z0-9]+/).some(t => t.length > 2 && w.some(x => x === t || close(x, t) || t.length > 4 && x.slice(0, 5) === t.slice(0, 5)))), s = hit.length ? hit : l, who = /^ qui est (.{3,30}?) $/.exec(plain(q))?.[1]
+    if (who && !hit.length) return { text: `Personne ne s’appelle « ${who} » dans tes contacts.`, links: [['Contacts', to(one?.id, 'contacts', 'contacts')]] }
     return { text: s.length ? `${lines(s.map(c => `${c.name}${c.role ? `, ${c.role.toLowerCase()}` : ''} (${name(c.projectId)})`))}\nLe téléphone et l’e-mail sont dans la fiche, pour ne jamais les mettre dans une conversation.` : 'Aucun contact ne correspond.', links: [['Contacts', to(one?.id, 'contacts', 'contacts')]] }
   },
   acces({ q, d, mine, one, to }) {
@@ -198,9 +201,9 @@ const DO: Record<Topic, (e: Env) => Out | null> = {
   manque({ d, now, ps }) {
     const l = ps.map(p => ({ p, m: alerts(d, now).find(a => a.key === 'mi' + p.id), s: p.seen?.missing ?? [] })).filter(x => x.m || x.s.length); return { text: l.length ? l.map(x => `${x.p.name} : ${x.m ? x.m.text.replace('Dossier à compléter : ', '') + ' à compléter dans le dossier' : 'dossier complet'}.${x.s.length ? `\nSur le site :\n${lines(x.s)}` : ''}`).join('\n\n') : 'Tous les dossiers sont complets.', links: l.slice(0, 4).map(x => [x.p.name, `projet/${x.p.id}`]) }
   },
-  nouveau({ d, now, ps, name, one }) {
-    const since = addDays(now, -7), l = [...d.journal.filter(j => ps.some(p => p.id === j.projectId)).map(j => ({ at: j.at, t: j.text, p: j.projectId })), ...ps.flatMap(p => (d.sync.find(x => x.id === 'gh-' + p.id)?.github?.commits ?? []).map(c => ({ at: c.at, t: `Commit : ${c.msg}`, p: p.id })))].filter(x => x.at.slice(0, 10) >= since).sort((a, b) => b.at.localeCompare(a.at))
-    return { text: l.length ? `Depuis une semaine :\n${lines(l.map(x => `${ago(x.at)}, ${one ? '' : `${name(x.p)}, `}${x.t}`), 8)}` : 'Rien de nouveau depuis une semaine.', links: [['Historique', one ? `projet/${one.id}/journal` : 'historique']] }
+  nouveau({ q, d, now, ps, name, one }) {
+    const asked = / (hier|aujourd hui|semaine|mois|trimestre) /.test(plain(q)) ? period(q, now) : null, since = asked?.from ?? addDays(now, -7), till = asked?.to ?? now, l = [...d.journal.filter(j => ps.some(p => p.id === j.projectId)).map(j => ({ at: j.at, t: j.text, p: j.projectId })), ...ps.flatMap(p => (d.sync.find(x => x.id === 'gh-' + p.id)?.github?.commits ?? []).map(c => ({ at: c.at, t: `Commit : ${c.msg}`, p: p.id })))].filter(x => x.at.slice(0, 10) >= since && x.at.slice(0, 10) <= till).sort((a, b) => b.at.localeCompare(a.at))
+    return { text: l.length ? `${asked ? cap(asked.label) : 'Depuis une semaine'} :\n${lines(l.map(x => `${ago(x.at)}, ${one ? '' : `${name(x.p)}, `}${x.t}`), 8)}` : `Rien de nouveau ${asked?.label ?? 'depuis une semaine'}.`, links: [['Historique', one ? `projet/${one.id}/journal` : 'historique']] }
   },
   chantier({ d, now, mine, one, to }) {
     const l = mine(d.items).filter(i => i.type === 'chantier'); return l.length ? { text: lines(l.map(i => `${i.title} : ${STATES.chantier[i.state].toLowerCase()}${i.progress !== undefined ? `, ${i.progress} %` : ''}${i.amount ? `, ${eur(i.amount)} HT` : ''}${(b => b.count ? `, facturé ${eur(b.total)} TTC dont ${eur(b.paid)} encaissés` : '')(billed(d, i.id))}${i.end && i.state !== 'clos' ? `, fin ${le(i.end, now)}` : ''}`)), links: [['Chantiers', to(one?.id ?? l[0].projectId, 'chantiers', '')]] } : null
@@ -217,7 +220,40 @@ const DO: Record<Topic, (e: Env) => Out | null> = {
   aide: () => ({ text: 'Demande-moi par exemple :\n• Prépare ma semaine\n• Qui me doit de l’argent ?\n• Quel projet demande le plus d’attention ?\n• Combien j’ai gagné ce mois-ci ?\n• Que dois-je recommander sur Amazon ?\n• Rappelle-moi d’appeler le comptable demain' }),
 }
 /** Répond d'après les données, ou null si la question n'est pas comprise. pid limite la réponse à un dossier. */
+/** Bonjour, merci, « tu as accès à… » : une réponse juste, avec ce qui compte aujourd'hui */
+function smallTalk(q: string, d: Data, now: string, pid?: string): Reply | null {
+  const f = fold(q).replace(/[?!.,’']+/g, ' ').replace(/\s+/g, ' ').trim(), say = (text: string, links: [string, string][] = []): Reply => ({ topic: 'aide', text, acts: [], links: links.map(([title, page]) => ({ title, page })) })
+  const late = d.tasks.filter(t => !t.done && t.due && t.due < now).length, day0 = d.tasks.filter(t => !t.done && t.due === now).length, rdv = d.items.filter(i => i.type === 'rdv' && i.start === now && i.state === 'prevu').sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')), state = [rdv.length && `${pl(rdv.length, 'rendez-vous', 'rendez-vous')} aujourd’hui${rdv[0].at ? `, le premier à ${rdv[0].at.replace(':', ' h ')}` : ''}`, day0 && `${pl(day0, 'tâche')} pour aujourd’hui`, late && `${pl(late, 'tâche')} en retard`].filter(Boolean).join(', ')
+  if (/^(yak )?(salut|bonjour|bonsoir|hello|coucou|hey|yo)( yak)?( ca va| comment (ca va|vas tu))?$|^(ca va|comment (ca va|vas tu)|tu vas bien)( yak| toi)?$/.test(f)) return say(`${/bonsoir/.test(f) ? 'Bonsoir' : /^(ca va|comment|tu vas)/.test(f) ? 'Ça va, prêt à travailler' : 'Bonjour'}. ${state ? `Pour aujourd’hui : ${state}.` : 'Rien d’urgent dans ton calendrier aujourd’hui.'} Dis-moi ce que tu veux faire.`, [['Tâches', 'taches'], ['Calendrier', 'calendrier']])
+  if (/^(merci|super|parfait|ok|top|genial|cool|nickel)( beaucoup| yak| merci)*$/.test(f)) return say('Avec plaisir. Autre chose ?')
+  if (/^(que |qu est ce que tu |tu |a quoi tu )?(sais|peux|sers)[a-z -]*( faire)?( pour moi)?$|^(aide|help|aide moi)$/.test(f)) return say('Je peux :\n\n- **Planifier** : « mets un rdv Plele demain à 15 h », « rappelle-moi d’appeler Paul lundi »\n- **Modifier** : « reporte la tâche devis à vendredi », « termine la relance »\n- **Compter** : « fais-moi le relevé du mois », « qui me doit de l’argent ? »\n- **Exporter** : « exporte mes tâches en Excel »\n- **Lire une page** : colle une adresse')
+  const m = f.match(/(?:acces|vois|lis|connais|gere)[a-z ]*\b(calendrier|agenda|mails?|contacts?|argent|comptes?|taches?|projets?|documents?|devis|factures?|societes?|notes?)|\b(calendrier|agenda|mails?|contacts?|argent|taches?|projets?|documents?|devis|factures?|societes?|notes?)\b[a-z ]*\bacces/); if (!m || /mot de passe|identifiant|cle /.test(f)) return null
+  const w = (m[1] ?? m[2]).replace(/s$/, ''), inP = <T extends { projectId?: string }>(l: T[]) => l.filter(x => !pid || x.projectId === pid), R: Record<string, [string, string]> = { calendrier: [`Oui, je lis et je remplis ton calendrier : ${pl(inP(d.items).filter(i => i.type === 'rdv' && (i.start ?? '') >= now && i.state === 'prevu').length, 'rendez-vous à venir', 'rendez-vous à venir')} et ${pl(inP(d.deadlines).filter(x => !x.done).length, 'échéance')}. Essaie : « mets un rdv demain à 15 h ».`, 'calendrier'], mail: ['Je classe les mails de tes boîtes reliées et je prépare les réponses. Rien ne part sans toi.', 'mail'], contact: [`Oui : ${pl(inP(d.contacts).length, 'contact')}. Je peux en ajouter, les modifier et les exporter.`, 'contacts'], argent: [`Oui : ${pl(inP(d.money).length, 'mouvement')}. Demande-moi un relevé, ou dicte une dépense.`, 'argent'], tache: [`Oui : ${pl(inP(d.tasks).filter(t => !t.done).length, 'tâche ouverte', 'tâches ouvertes')}. Je peux en créer, les reporter et les terminer.`, 'taches'], projet: [`Oui : ${pl(d.projects.length, 'projet')}. Nomme-en un et je fais le point.`, 'accueil'], document: [`Oui : ${pl(inP(d.docs).length, 'document')}. Je vois leur nom et leur date, pas l’intérieur des fichiers.`, 'documents'], devi: ['Oui. Je peux préparer un brouillon de devis et exporter la liste.', 'devis'], facture: ['Oui. Demande-moi qui doit te payer, ou ce que tu dois payer.', 'argent'], societe: [`Oui : ${pl(d.companies.length, 'société', 'sociétés')}.`, 'societes'], note: [`Oui : ${pl(inP(d.notes).length, 'note')}.`, 'accueil'] }
+  const r = R[w === 'agenda' ? 'calendrier' : w === 'compte' ? 'argent' : w]; return r ? say(r[0], [[r[1][0].toUpperCase() + r[1].slice(1), r[1]]]) : null
+}
+/** « Exporte mes tâches de DCR en Excel » : un fichier exact, sans IA */
+function fileAsk(q: string, d: Data, now: string, pid?: string): Reply | null {
+  const f = fold(q); if (!/\b(export\w*|telecharg\w*|excel|xlsx|csv|word|docx|tableur)\b/.test(f) || !/\b(export\w*|telecharg\w*|sors|sortir|donne|fais|cree|genere|prepare|envoie|mets)\b/.test(f) || /\b(import|depuis|a partir)/.test(f)) return null
+  const K: [RegExp, string, string][] = [[/argent|mouvement|depense|revenu|tresorerie|comptab/, 'argent', 'Argent'], [/tache|to.?do/, 'taches', 'Tâches'], [/calendrier|agenda|planning|rendez|rdv|echeance/, 'calendrier', 'Calendrier'], [/contact|client|fournisseur/, 'contacts', 'Contacts'], [/devis|facture/, 'devis', 'Devis et factures'], [/projet(?!s? (de|du))|dossiers?/, 'projets', 'Projets'], [/societe|siren/, 'societes', 'Sociétés'], [/produit|stock|catalogue/, 'produits', 'Produits']], on = K.filter(k => k[0].test(f)); if (!on.length || /\b(redige|ecris|courrier|lettre|rapport|compte rendu)\b/.test(f)) return null
+  const said = namedProjects(q, d.projects), p = said.length === 1 ? said[0] : d.projects.find(x => x.id === pid), use = on.length > 1 && on.some(k => k[1] === 'projets') ? on.filter(k => k[1] !== 'projets') : on, fmt = /word|docx/.test(f) ? 'word' : /csv/.test(f) ? 'csv' : 'excel', name = `${use.map(k => k[2]).join(' et ')}${p ? ` ${p.name}` : ''} ${now}`
+  return { topic: 'aide', links: [], text: `Je prépare « ${name} » avec les données exactes de YAK.`, acts: [{ type: 'export', title: name, detail: '', project: p?.name ?? '', date: '', set: `format=${fmt}; contenu=${use.map(k => k[1]).join('+')}` }] }
+}
+/** Relevé d'une période : revenus, dépenses et résultat par projet, puis ce qui reste dû */
+function statement(q: string, d: Data, now: string, pid?: string): Reply | null {
+  const f = fold(q); if (!/\b(releve|releves|bilan|recap|recapitulatif)\b/.test(f) || /\b(social|kbis|mail|chantier|tache)/.test(f)) return null
+  const r = period(q, now), said = namedProjects(q, d.projects), ids = said.length ? said.map(p => p.id) : pid ? [pid] : null, inn = (id?: string) => !ids || ids.includes(id ?? ''), sum = (k: 'income' | 'expense', id: string) => d.money.filter(m => m.kind === k && !m.open && (m.projectId && d.projects.some(p => p.id === m.projectId) ? m.projectId : '') === id).reduce((n, m) => n + m.amount * occurrences(m, r.from, r.to).length, 0)
+  const rows = [...d.projects.map(p => ({ id: p.id, name: p.name })), { id: '', name: 'Sans projet' }].filter(p => inn(p.id)).map(p => ({ ...p, a: sum('income', p.id), b: sum('expense', p.id) })).filter(x => x.a || x.b), A = rows.reduce((n, x) => n + x.a, 0), B = rows.reduce((n, x) => n + x.b, 0), due = d.money.filter(m => m.open && inn(m.projectId)), inc = due.filter(m => m.kind === 'income'), out = due.filter(m => m.kind === 'expense'), late = inc.filter(m => m.due && m.due < now), tot = (l: typeof due) => l.reduce((n, m) => n + m.amount, 0)
+  const text = [`Relevé ${r.label || 'de la période'} : **${eur(A - B)}** de résultat.`, rows.length ? `| Projet | Revenus | Dépenses | Résultat |\n|---|---|---|---|\n${rows.map(x => `| ${x.name} | ${eur(x.a)} | ${eur(x.b)} | ${eur(x.a - x.b)} |`).join('\n')}${rows.length > 1 ? `\n| **Total** | **${eur(A)}** | **${eur(B)}** | **${eur(A - B)}** |` : ''}` : 'Aucun mouvement payé sur cette période.', due.length ? `## Reste à régler\n\n- À encaisser : **${eur(tot(inc))}**${late.length ? `, dont **${eur(tot(late))}** en retard` : ''}\n- À payer : **${eur(tot(out))}**` : ''].filter(Boolean).join('\n\n')
+  return { topic: 'argent', text, acts: [], links: [{ title: 'Argent', page: ids?.length === 1 ? `projet/${ids[0]}/argent` : 'argent' }] }
+}
 export function reply(q: string, d: Data, now: string, pid?: string): Reply | null {
+  // « Termine… », « reporte… à vendredi » : la modification est proposée, puis validée d'un clic
+  const meet = agenda(q, d, now, new Date().toTimeString().slice(0, 5), pid); if (meet) { const h = /heure=([\d:]+)/.exec(meet.set ?? '')?.[1]; return { topic: 'ajout', links: [{ title: 'Calendrier', page: 'calendrier' }], acts: [meet], text: `${meet.title}, ${new Date(meet.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${h ? ` à ${h.replace(':', ' h ').replace(' h 00', ' h')}` : ', sans heure'}.` } }
+  const talk = smallTalk(q, d, now, pid); if (talk) return talk
+  const file = fileAsk(q, d, now, pid); if (file) return file
+  const sure = wise(q, d, now, pid); if (sure) return sure
+  const sheet = statement(q, d, now, pid); if (sheet) return sheet
+  const cmd = command(q, d, now, pid); if (cmd) return { topic: 'ajout', links: [], text: cmd.hits.length > 1 ? `Plusieurs fiches correspondent : ${cmd.hits.map(h => `« ${h.title} »`).join(', ')}. Dis-moi laquelle.` : `C’est prêt pour « ${cmd.hits[0].title} ». Vérifie, puis valide.`, acts: cmd.hits.length > 1 ? [] : [cmd.act] }
   // Dans un dossier, nommer un autre projet fait répondre sur celui-là
   const said = namedProjects(q, d.projects), other = pid && said.length === 1 && said[0].id !== pid ? said[0] : undefined; if (other) { const r = reply(q, d, now, other.id); return r && { ...r, text: r.text.includes(other.name) ? r.text : `Pour ${other.name}. ${r.text}` } }
   const p0 = plain(q), own = pid ? d.projects.filter(p => p.id === pid) : d.projects.filter(p => p.status !== 'pause'), named = pid ? [] : said, one = pid ? own[0] : named.length === 1 ? named[0] : undefined, ps = named.length ? named : own, ids = new Set(ps.map(p => p.id))
@@ -245,13 +281,32 @@ export function reply(q: string, d: Data, now: string, pid?: string): Reply | nu
   if (l.includes('amazon') && (l[0] === 'argent' || l[0] === 'ventes') && / amazon /.test(p0)) l = ['amazon', ...l]
   if (/ repondu? /.test(p0) && /mail|message/.test(p0)) l = ['relance', ...l]
   if (/ (mail|adresse|telephone|numero|tel) (du|de la|de l|de|des) (?!mois)/.test(p0) && d.contacts.length && !/domaine|siren|siret|tva|facture/.test(p0)) l = ['contact', ...l]
+  if (/ (que faire|quoi faire|par quoi commencer|priorite|priorites|je fais quoi|dois je faire) /.test(p0) && !/ tache/.test(p0)) l = ['plan', ...l]
   if (l.includes('acces')) l = ['acces', ...l]; if (/^ (ajoute|ajouter|rapp?ell?e|cree|creer) /.test(p0) && l.includes('ajout')) l = ['ajout', ...l]; if (/^ rapp?ell?e moi /.test(p0)) l = ['ajout', ...l]; if (l[0] === 'stock' && l.includes('taches')) l = ['taches', ...l]; if (l[0] === 'reseaux' && l.includes('taches')) l = ['reseaux']
   for (const t of l) { if (pid && t === 'attention') continue; const o = DO[t](e); if (o) return { text: o.text, acts: o.acts ?? [], links: (o.links ?? []).filter(x => x[1]).map(([title, page]) => ({ title, page })), topic: t } }
   return null
 }
 /** Calculs joints à la question quand une IA est reliée : elle n'a pas à compter elle-même */
+/** Jours fériés de France métropolitaine */
+export function holiday(d: string) {
+  const y = +d.slice(0, 4), a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114, easter = `${y}-${String(Math.floor(n / 31)).padStart(2, '0')}-${String(n % 31 + 1).padStart(2, '0')}`
+  return ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'].includes(d.slice(5)) || [1, 39, 50].some(k => addDays(easter, k) === d)
+}
+/** Créneaux libres des prochains jours ouvrés, lus dans le calendrier : lecture seule, jamais un titre ni un nom de rendez-vous */
+export function freeSlots(d: Pick<Data, 'items'>, now: string, days = 5, open = 9 * 60, close = 18 * 60): { date: string; slots: string[] }[] {
+  const hm = (m: number) => `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`, out: { date: string; slots: string[] }[] = []
+  for (let k = 1; out.length < days && k < 40; k++) {
+    const date = addDays(now, k), wd = new Date(date + 'T12:00').getDay(); if (!wd || wd === 6 || holiday(date)) continue
+    const busy = d.items.filter(i => i.type === 'rdv' && i.start === date && i.state !== 'annule').map(i => { const [h, m] = (i.at ?? '').split(':').map(Number); return i.at ? [h * 60 + (m || 0), h * 60 + (m || 0) + (i.dur ?? 60)] : [open, close] }).sort((a, b) => a[0] - b[0]), slots: string[] = []; let from = open
+    for (const [a, b] of [...busy, [close, close]]) { if (Math.min(a, close) - from >= 30) slots.push(`${hm(from)} à ${hm(Math.min(a, close))}`); from = Math.max(from, b) }
+    out.push({ date, slots })
+  }
+  return out
+}
 export function facts(q: string, d: Data, now: string, pid?: string): string {
-  const seen = new Set<string>(), out: string[] = [], base = topicsOf(q).filter(t => t !== 'ajout' && t !== 'aide' && t !== 'contact' && t !== 'acces').slice(0, 2)
+  const seen = new Set<string>(), out: string[] = [], w = wise(q, d, now, pid); if (w && !w.open) { seen.add(w.text); out.push(w.text) }
+  if (/\b(dispo\w*|creneaux?|libres?|caler|fixer un rendez)\b/.test(fold(q))) out.push('Créneaux libres dans le calendrier, de 9 h à 18 h les jours ouvrés :\n' + freeSlots(d, now).map(x => `- ${new Date(x.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} : ${x.slots.join(', ') || 'complet'}`).join('\n'))
+  const base = topicsOf(q).filter(t => t !== 'ajout' && t !== 'aide' && t !== 'contact' && t !== 'acces').slice(0, 2)
   for (const t of base) { const own = d.projects.filter(p => pid ? p.id === pid : p.status !== 'pause'), named = pid ? [] : namedProjects(q, d.projects), one = pid ? own[0] : named.length === 1 ? named[0] : undefined, ps = named.length ? named : own, ids = new Set(ps.map(p => p.id)), o = DO[t]({ q, d, now, ps, one, many: named.length > 1, mine: x => x.filter(y => named.length || pid ? ids.has(y.projectId ?? '') : true), name: id => d.projects.find(p => p.id === id)?.name ?? 'sans projet', to: () => '' }); if (o && !seen.has(o.text)) { seen.add(o.text); out.push(o.text) } }
   return redact(out.join('\n\n')).slice(0, 5000)
 }

@@ -3,10 +3,10 @@ import type { Meta, Secret } from '../types.ts'
 /*
  * Coffre chiffré dans le navigateur.
  * mot de passe maître --PBKDF2--> clé A ; clé A chiffre une clé B aléatoire ; clé B chiffre chaque fiche (AES-GCM 256).
- * Firebase ne reçoit que du texte chiffré. Mot de passe maître perdu = contenu perdu, sans recours.
+ * La base ne reçoit que du texte chiffré. Mot de passe maître perdu = contenu perdu, sans recours.
  */
 export type Clear = Record<string, string>
-export const ITER = 600_000
+const ITER = 600_000
 
 const enc = new TextEncoder(), dec = new TextDecoder()
 const b64 = (b: Uint8Array) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s) }

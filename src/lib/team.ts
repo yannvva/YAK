@@ -12,7 +12,7 @@ export type AdminLog = { id: string; who: string; what: string; target?: string;
 /** Changement fait par quelqu'un d'autre dans un de mes dossiers */
 export type Activity = { who: string; coll: string; title: string; at: string }
 export type TeamState = { me: Member; shares: Share[] }
-export type UserSettings = { name: string; role: Role; active: boolean; modules?: string[]; maxProjects?: number }
+type UserSettings = { name: string; role: Role; active: boolean; modules?: string[]; maxProjects?: number }
 export interface Team {
   subscribe(next: (s: TeamState) => void): () => void
   share(x: { projectId: string; email: string; right: Right; parts: Rub[]; until?: string }): Promise<void>
@@ -47,7 +47,7 @@ export const suggested = (p: Project): Rub[] => ['taches', 'documents', 'notes',
 export const expired = (s: Share, now: string) => !!s.until && s.until < now
 export const pagesFor = (parts: Rub[]): Page[] => ['apercu', ...(Object.keys(RUBS) as Rub[]).filter(r => parts.includes(r)).flatMap(r => RUBS[r].pages)]
 /** Fiche du projet telle qu'un membre la reçoit */
-export const lite = (p: Project, parts: Rub[]): Project => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, status: p.status, url: p.url, description: p.description, logo: p.logo, ...(parts.includes('site') && { watch: p.watch }), by: 'toi', createdAt: p.createdAt } as Project)
+const lite = (p: Project, parts: Rub[]): Project => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, status: p.status, url: p.url, description: p.description, logo: p.logo, icon: p.icon, ...(parts.includes('site') && { watch: p.watch }), by: 'toi', createdAt: p.createdAt } as Project)
 /** Aperçu : tout ce que verrait un membre sur ce seul projet */
 export function asMember(d: Data, pid: string, parts: Rub[]): Data {
   const out = Object.fromEntries(COLLS.map(c => [c, []])) as unknown as Data, p = d.projects.find(x => x.id === pid); if (!p) return out

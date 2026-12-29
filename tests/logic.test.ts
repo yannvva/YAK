@@ -10,7 +10,7 @@ import * as MT from '../src/lib/triage.ts'
 import * as SO from '../src/lib/social.ts'
 import * as TK from '../src/lib/tasks.ts'
 import * as V from '../src/lib/vault.ts'
-import { readRdap, rootDomain } from '../functions/check.js'
+import { readRdap, rootDomain } from '../commun/check.js'
 
 test('mois courts et répétitions', () => {
   assert.equal(L.addMonths('2027-01-31', 1), '2027-02-28')
@@ -197,7 +197,7 @@ import { readUrl, readSkill } from '../src/lib/library.ts'
 import { autofill, insight, nextRef } from '../src/lib/fill.ts'
 import { fromFacts } from '../src/lib/known.ts'
 import * as H from '../src/lib/hub.ts'
-import { checkCall } from '../functions/mail.js'
+import { checkCall } from '../commun/mail.js'
 const full = () => { const d = vide() as any; for (const k of ['follows', 'library', 'ai', 'agents', 'memories', 'skills', 'chats', 'usage', 'shared', 'mailboxes', 'contacts', 'docs', 'notes', 'journal', 'secrets', 'companies', 'items', 'deadlines', 'money', 'tasks', 'sync', 'checks']) d[k] ??= []; return d }
 const Q = { system: 'S', context: 'C', turns: [{ role: 'user' as const, content: 'q' }] }, J = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status })
 test('Claude : cache, format, coût et erreurs', async () => {
@@ -208,11 +208,11 @@ test('Claude : cache, format, coût et erreurs', async () => {
   assert.equal(AI.autoModel('Bonjour', 0, false), 'claude-haiku-5-5'); assert.equal(AI.autoModel('Rédige une relance', 0, false), 'claude-sonnet-5-6')
 })
 test('serveur IA : adresse, repli de format, réponse libre', async () => {
-  assert.equal(AI.baseUrl('localhost:11434'), 'http://localhost:11434/v1'); assert.equal(AI.baseUrl('https://ia.moi.fr/v1/chat/completions'), 'https://ia.moi.fr/v1'); assert.equal(AI.baseUrl('https://a:b@x.fr'), undefined)
+  assert.equal(AI.baseUrl('localhost:11434'), 'http://localhost:11434/v1'); assert.equal(AI.baseUrl('https://ia.moi.fr/v1/chat/completions'), 'https://ia.moi.fr/v1'); assert.equal(AI.baseUrl('https://a:b@x.fr'), undefined); assert.equal(AI.baseUrl('https://ia.moi.fr/ui/api-keys/'), 'https://ia.moi.fr/v1'); assert.equal(AI.baseUrl('https://ia.moi.fr/ui/?page=api-keys'), 'https://ia.moi.fr/v1')
   const seen: any[] = [], s = { id: 's', name: 'S', url: 'http://localhost:1/v1', model: 'm', createdAt: '' }; let kept = ''
   const w = (async (_u: string, i: any) => { seen.push(i.body.response_format?.type); return i.body.response_format?.type === 'json_schema' ? { status: 400, json: {} } : { status: 200, json: { choices: [{ message: { content: '<think>hum</think>Voici : {"answer":"ok","actions":[]}' } }], usage: { prompt_tokens: 7, completion_tokens: 3 } } } }) as any
   const r = await AI.askServer(s, undefined, 'm', Q, w, m => { kept = m }); assert.deepEqual(seen, ['json_schema', 'json_object']); assert.equal(kept, 'object'); assert.equal(r.answer, 'ok'); assert.equal(r.use.cost, null)
-  assert.equal(AI.readAnswer('Bonjour, voici').answer, 'Bonjour, voici'); await assert.rejects(AI.askServer(s, undefined, 'm', Q, (async () => ({ status: 401, json: {} })) as any), /refuse/)
+  assert.equal(AI.readAnswer('Bonjour, voici').answer, 'Bonjour, voici'); await assert.rejects(AI.askServer(s, undefined, 'm', Q, (async () => ({ status: 401, json: {} })) as any), /refusée/)
 })
 test('contexte : budget tenu, projet cité, souvenirs et savoir-faire utiles', () => {
   const d = full(); d.projects = ['BearPop', 'DCR'].map(n => ({ id: n, name: n, status: 'actif', color: '', createdAt: '' })); d.tasks = Array.from({ length: 200 }, (_, i) => ({ id: 't' + i, title: `Tâche numéro ${i} avec un titre assez long`, projectId: 'DCR', done: false, createdAt: '' }))
@@ -317,8 +317,8 @@ test('TVA, chantier facturé, sauvegarde refusée avec le nom de la fiche', () =
 })
 const EMPTY_ = Object.fromEntries(['projects', 'companies', 'money', 'items'].map(k => [k, []]))
 
-import { publicUrl } from '../functions/watch.js'
-import { alertCall, notice, record } from '../functions/record.js'
+import { publicUrl } from '../commun/watch.js'
+import { alertCall, notice, record } from '../commun/record.js'
 import * as MO from '../src/lib/monitor.ts'
 test('incidents : ouverture, fin, lenteur, page, maintenance, silence', () => {
   let s: any = null; const go = (min: number, r: any, o = {}) => { const x = record(s, r, new Date(Date.UTC(2026, 11, 1, 0, min)).toISOString(), o); s = x; return x }

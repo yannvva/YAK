@@ -7,13 +7,13 @@ import { ago } from '../lib/logic'
 import { STATES, type Item, type Project } from '../types'
 import { ghOf, useCopy } from '../bits'
 
-export const GRAVE: Record<string, [string, string]> = { haut: ['Bloquant', 'bad'], moyen: ['Gênant', 'warn0'], bas: ['Mineur', ''] }
+const GRAVE: Record<string, [string, string]> = { haut: ['Bloquant', 'bad'], moyen: ['Gênant', 'warn0'], bas: ['Mineur', ''] }
 /** Lignes d'erreur d'un journal, sans doublon ni valeur sensible */
-export function errorsOf(log: string[]) {
+function errorsOf(log: string[]) {
   const seen = new Set<string>()
   return log.flatMap((l, i) => { const t = l.trim(); if (!/\b(error|erreur|exception|failed|failure|fatal|unhandled|ERR!|ENOENT|EADDRINUSE|TypeError|ReferenceError|SyntaxError)\b/i.test(t) || /\b0 errors?\b/i.test(t)) return []; const k = t.replace(/\d+/g, '#').slice(0, 120); if (seen.has(k)) return []; seen.add(k); return [{ title: t.replace(/^\[?\d{1,2}:\d{2}(:\d{2})?[^\]\s]*\]?\s*/, '').slice(0, 160), body: hide(log.slice(Math.max(0, i - 2), i + 14).join('\n')) }] }).slice(0, 8)
 }
-export const hide = (s: string) => s.replace(/\b(sk|rk|pk|ghp|gho|github_pat|xox[abp]|AIza|sb_secret|whsec)[-_][\w-]{8,}|\bAIza[\w-]{20,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[clé masquée]').replace(/((?:password|passwd|secret|token|api_?key)["']?\s*[=:]\s*["']?)[^\s"',]+/gi, '$1[masqué]').replace(/(\w+:\/\/[^:/\s]+:)[^@\s]+@/g, '$1[masqué]@')
+const hide = (s: string) => s.replace(/\b(sk|rk|pk|ghp|gho|github_pat|xox[abp]|AIza|sb_secret|whsec)[-_][\w-]{8,}|\bAIza[\w-]{20,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[clé masquée]').replace(/((?:password|passwd|secret|token|api_?key)["']?\s*[=:]\s*["']?)[^\s"',]+/gi, '$1[masqué]').replace(/(\w+:\/\/[^:/\s]+:)[^@\s]+@/g, '$1[masqué]@')
 export function BugsPage({ p, forms, onCode }: { p: Project; forms: Forms; onCode(): void }) {
   const { data, patch, save } = useApp(), copy = useCopy(), l = data.items.filter(i => i.type === 'bug' && i.projectId === p.id), open = l.filter(i => i.state !== 'corrige'), [all, setAll] = useState('board'), gh = ghOf(data.sync, p)?.github?.issues?.filter(i => !l.some(b => b.url === i.url)) ?? []
   const move = (b: Item, state: string) => patch('items', b.id, { state, doneAt: state === 'corrige' ? new Date().toISOString() : undefined }, `Bug : ${STATES.bug[state].toLowerCase()}`)

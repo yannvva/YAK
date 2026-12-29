@@ -13,7 +13,7 @@ export function addMonths(s: string, n: number) {
   const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate()
   return iso(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last)))
 }
-export const STEP: Record<Repeat, number> = { none: 0, monthly: 1, quarterly: 3, yearly: 12 }
+const STEP: Record<Repeat, number> = { none: 0, monthly: 1, quarterly: 3, yearly: 12 }
 
 /** Toutes les dates d'un mouvement entre from et to inclus */
 export function occurrences(m: Pick<Money, 'date' | 'repeat' | 'end' | 'anchor'>, from: string, to: string): string[] {
@@ -132,7 +132,7 @@ export function search(d: Data, q: string): Hit[] {
   d.money.forEach(t => add('money', t.open ? 'Facture' : 'Argent', t.open ? 'argent/factures' : 'argent', t.id, t.label, t.projectId, `${t.who ?? ''} ${t.ref ?? ''}`))
   d.docs.forEach(t => add('docs', 'Document', 'documents', t.id, t.title, t.projectId, t.category))
   d.contacts.forEach(t => add('contacts', 'Contact', 'contacts', t.id, t.name, t.projectId, `${t.org ?? ''} ${t.role ?? ''} ${t.email ?? ''} ${t.phone ?? ''}`))
-  d.items.forEach(t => add('items', { chantier: 'Chantier', produit: 'Produit', fonction: 'Fonction', env: 'Environnement', base: 'Base de données', service: 'Service', commande: 'Commande', bug: 'Bug', offre: 'Produit Amazon', achat: 'Achat fournisseur', reseau: 'Réseau social', post: 'Publication', rdv: 'Rendez-vous', piece: 'Devis ou facture', materiel: 'Matériel' }[t.type], t.projectId ? `projet/${t.projectId}/${ITEM_PAGE[t.type]}` : 'accueil', t.id, t.title, t.projectId, `${t.client ?? ''} ${t.place ?? ''} ${t.note ?? ''} ${t.asin ?? ''} ${t.sku ?? ''} ${t.ref ?? ''}`))
+  d.items.forEach(t => add('items', { chantier: 'Chantier', produit: 'Produit', fonction: 'Fonction', env: 'Environnement', base: 'Base de données', service: 'Service', commande: 'Commande', bug: 'Bug', offre: 'Produit Amazon', achat: 'Achat fournisseur', reseau: 'Réseau social', post: 'Publication', rdv: 'Rendez-vous', piece: 'Devis ou facture', materiel: 'Matériel', flux: 'Automatisation', evenement: 'Événement' }[t.type], t.type === 'flux' ? 'flux' : t.type === 'evenement' ? 'flux/evenements' : t.projectId ? `projet/${t.projectId}/${ITEM_PAGE[t.type]}` : 'accueil', t.id, t.title, t.projectId, `${t.client ?? ''} ${t.place ?? ''} ${t.note ?? ''} ${t.asin ?? ''} ${t.sku ?? ''} ${t.ref ?? ''}`))
   d.notes.forEach(t => add('notes', 'Note', t.projectId ? `projet/${t.projectId}/notes` : 'accueil', t.id, t.title || 'Sans titre', t.projectId, t.body))
   d.companies.forEach(t => { if (hit(t.name, t.siren, t.siret, t.manager)) out.push({ key: t.id, type: 'Société', title: t.name, sub: t.siren ?? '', page: 'societes' }) })
   d.mailboxes.forEach(t => add('mailboxes', 'E-mail', 'emails', t.id, t.address, t.projectId, t.usage))

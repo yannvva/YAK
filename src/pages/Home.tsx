@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Wrench, Bot, Building2, CalendarClock, CircleAlert, CircleCheck, Clock, CreditCard, DatabaseBackup, ExternalLink, FileText, Globe, HardHat, KeyRound, LayoutGrid, List, Mail, Megaphone, Plus, ReceiptText, Search, ShieldAlert, Truck, Users, type LucideIcon } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { fromFacts } from '../lib/known'
-import { BulkAdd } from './ProjectForm'
+import { Welcome } from './Welcome'
 import { AppIcon, Card, EV_LABEL, useOpenEvent } from '../parts'
 import { day, Empty, eur, IconBtn, Segment, useKept, useMedia, when, type Forms } from '../ui'
 import { alerts, unique } from '../lib/alerts'
@@ -13,15 +13,15 @@ import { fold } from '../lib/quick'
 import { KINDS, STATUS, type Coll, type Project, type Status } from '../types'
 import { ago, addDays, daysBetween, events, parse, today, type Event } from '../lib/logic'
 import { RunPill, ghOf } from '../bits'
+import { Select } from '../select'
 
 /** Informations lues sur les sites, à ajouter d'un clic aux dossiers existants */
 function Found() {
-  const { data, store, toast, demo } = useApp(), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), l = demo ? [] : fromFacts(data, newId, new Date().toISOString())
+  const { data, store, toast, demo, team } = useApp(), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), l = demo || store.team && team?.me.role !== 'superadmin' ? [] : fromFacts(data, newId, new Date().toISOString())
   if (!l.length) return null
   async function go() { setBusy(true); try { const seen = new Set<string>(), old = l.flatMap(x => x.ops.filter(o => o.part).map(o => ({ id: o.id, was: Object.fromEntries(Object.keys(o.part!).map(k => [k, (x.p as Record<string, any>)[k]])) }))), made: [Coll, string][] = []; for (const { ops } of l) for (const o of ops) { if (seen.has(o.coll + o.id)) continue; seen.add(o.coll + o.id); if (o.part) await store.patch(o.coll, o.id, o.part as never); else { await store.save(o.coll, { ...o.item, id: o.id } as never); made.push([o.coll, o.id]) } } toast(`${l.length} dossiers complétés`, false, () => Promise.all([store.remove(made), ...old.map(o => store.patch('projects', o.id, o.was as Partial<Project>))]).then(() => toast('Annulé'))) } catch (e) { toast((e as Error).message, true) } finally { setBusy(false) } }
   return <section className="card gapb"><header><h2>Trouvé sur tes sites</h2><span className="btns"><button className="btn ghost sm" onClick={() => setOpen(!open)}>{open ? 'Masquer' : 'Voir'} le détail</button><button className="btn sm" disabled={busy} onClick={go}>{busy ? 'Écriture…' : 'Compléter mes dossiers'}</button></span></header><p className="quiet">Descriptions, liens, contacts, offres et points à corriger de {l.map(x => x.p.name).join(', ')}. Rien de ce que tu as rempli ne change.</p>{open && <ul className="mini">{l.map(({ p, ops }) => <li key={p.id}><AppIcon p={p} size={28} /><span className="grow">{p.name}<small>{ops.map(o => o.label).join(', ')}</small></span></li>)}</ul>}</section>
 }
-export const FIRST_SITES = 'DCR\nplele.fr\nrytu.fr\nvanderksas.fr\nbearpop.fr'
 const ICON: Record<Event['kind'], LucideIcon> = { task: CircleCheck, deadline: CalendarClock, payment: CreditCard, chantier: HardHat, backup: DatabaseBackup, secret: KeyRound, domain: Globe, invoice: ReceiptText, kbis: Building2, litige: ShieldAlert, achat: Truck, mail: Mail, post: Megaphone, doc: FileText, rdv: CalendarClock, materiel: Wrench }
 const RANK: Status[] = ['actif', 'encours', 'idee', 'pause'], SORTS = { urgence: 'Urgence d’abord', nom: 'Nom', activite: 'Activité récente', resultat: 'Résultat du mois' }
 /** Tout ce qui arrive, lisible sans légende : une frise par projet, ou une liste par période */
@@ -47,7 +47,7 @@ function Planning({ ps, all, loose, forms }: { ps: Project[]; all: Event[]; loos
 export function Home({ forms, onNew }: { forms: Forms; onNew(): void }) {
   const { data, team, go } = useApp(), now = today(), open = useOpenEvent(forms), [shareP, setShareP] = useState<Project | null>(null), [show, setShow] = useState('all'), [q, setQ] = useState(''), [sort, setSort] = useKept<keyof typeof SORTS>('yvpro-tri', 'urgence', Object.keys(SORTS)), [view, setView] = useKept<'cartes' | 'liste'>('yvpro-projets', 'cartes', ['cartes', 'liste'])
   if (!data.projects.length && team?.me.role === 'invite') return <><header className="page"><h1>Projets</h1></header><Invites /><Empty>Aucun dossier partagé avec toi pour l’instant. Dès que quelqu’un t’en ouvre un, il apparaît ici.</Empty></>
-  if (!data.projects.length) return <><Invites /><div className="card first"><h1>Commence par lier tes projets</h1><p>{team ? 'Écris-les un par ligne : une adresse, ou juste un nom.' : 'J’ai déjà mis ceux que tu m’as donnés. Ajoute les autres à la suite, un par ligne : une adresse, ou juste un nom.'}</p><BulkAdd initial={team ? '' : FIRST_SITES} /></div></>
+  if (!data.projects.length) return <><Invites /><Welcome /></>
   const all = events(data, now, addDays(now, 84)), al = alerts(data, now)
   const info = data.projects.map(p => infoOf(p, data, now, al, all))
   const need = info.filter(x => x.urgent.length || x.site?.[0] === 'bad'), used = RANK.filter(s => data.projects.some(p => p.status === s)), words = fold(q).split(/\s+/).filter(Boolean), nU = unique(al).filter(a => a.level === 'urgent').length
@@ -60,7 +60,7 @@ export function Home({ forms, onNew }: { forms: Forms; onNew(): void }) {
     <Invites />
     <Found />
     <div className="tools pbar">{Object.keys(filters).length > 1 && <Segment label="Projets affichés" value={cur} onChange={setShow} options={filters} />}
-      <span className="btns">{info.length > 6 && <span className="filter"><label className="fsearch"><Search size={16} aria-hidden /><input type="search" aria-label="Chercher un projet" placeholder="Chercher un projet" value={q} onChange={e => setQ(e.target.value)} /></label></span>}<select className="slim" aria-label="Trier les projets" value={sort} onChange={e => setSort(e.target.value as 'nom')}>{Object.entries(SORTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <span className="btns">{info.length > 6 && <span className="filter"><label className="fsearch"><Search size={16} aria-hidden /><input type="search" aria-label="Chercher un projet" placeholder="Chercher un projet" value={q} onChange={e => setQ(e.target.value)} /></label></span>}<Select className="slim" aria-label="Trier les projets" value={sort} onChange={e => setSort(e.target.value as 'nom')}>{Object.entries(SORTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
         <span className="segment icons" role="group" aria-label="Présentation des projets">{([['cartes', 'Cartes', LayoutGrid], ['liste', 'Liste', List]] as const).map(([k, l, I]) => <button key={k} aria-pressed={view === k} aria-label={l} title={l} onClick={() => setView(k)}><I size={17} aria-hidden /></button>)}</span></span></div>
     <div className={view === 'liste' ? 'pcards aslist' : 'pcards'}>{cards.map(({ p, mine, urgent, facts, site, next }) => {
       const a = urgent[0] ?? mine.find(x => x.level === 'soon'), ev = a ? a.event && all.find(e => e.key === a.event) : next, I = urgent.length ? CircleAlert : Clock, rest = mine.length - 1, text = a?.text ?? next?.title, date = a ? a.date : next?.date, url = p.url && (/^https?:\/\//.test(p.url) ? p.url : `https://${p.url}`)

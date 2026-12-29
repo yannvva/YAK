@@ -1,8 +1,11 @@
+import { whereIs } from './lib/where'
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Splash } from './pages/Idle'
 import { safeUrl, today } from './lib/logic'
 import { buyMove } from './lib/amazon'
-import { record } from '../functions/record.js'
+import { iconDue, readIcon } from './lib/icone'
+import { local, localToken } from './lib/local'
+import { record } from '../commun/record.js'
 import { asMember, expired, ownOnly, pagesFor, rubOf, type Right, type Rub, type Share, type TeamState } from './lib/team'
 import { kidOf } from './lib/vault'
 import { COLLS, PAGES, type Attach, type Check, type Draft, type Coll, type Data, type Item, type Page, type Project, type Store } from './types'
@@ -26,7 +29,7 @@ type Ctx = {
   remove(items: [Coll, string][], msg?: string): void
   /** Pièce donnée à un agent, brouillon de mail, menu Créer */ attach: Attach | null; setAttach(a: Attach | null): void; draft: Draft | null; setDraft(d: Draft | null): void; creating: string | null; setCreating(p: string | null): void
   /** Teste si les sites répondent à ce navigateur */ testSites(ids?: string[]): void; testing: string[]; online: boolean; /** changements gardés sur l'appareil, pas encore envoyés */ waiting: number
-  toast(msg: string, bad?: boolean, undo?: () => void): void
+  toast(msg: string, bad?: boolean, undo?: () => void, see?: () => void): void
   project(id?: string): Project | undefined
   vault: CryptoKey | null; setVault(k: CryptoKey | null): void
 }
@@ -47,10 +50,15 @@ const nameOf = (x: any): string => x.title ?? x.label ?? x.name ?? x.address ?? 
 const LOGGED: Coll[] = ['projects', 'tasks', 'deadlines', 'money', 'docs', 'contacts', 'mailboxes', 'items', 'secrets', 'notes']
 const KEEP = 200
 const RECHECK = 15 * 60_000
-const LOCK_AFTER = 5 * 60_000
+/** Délai de fermeture du coffre, choisi par la personne */
+export const LOCKS: Record<string, string> = { 5: '5 minutes', 15: '15 minutes', 60: '1 heure', 480: '8 heures' }
+export const lockAfter = () => { try { const v = localStorage.getItem('yak-verrou') ?? '5'; return v in LOCKS ? v : '5' } catch { return '5' } }
+/** Notification du navigateur, seulement si elle a été acceptée dans Surveillance */
+export const canRing = () => { try { return 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem('yak-alertes') === 'oui' } catch { return false } }
+export const ring = (title: string, body: string, tag: string) => { if (!canRing()) return; try { const n = new Notification(title, { body, tag: 'yak-' + tag, icon: '/logo.webp' }); n.onclick = () => { window.focus(); location.hash = 'surveillance'; n.close() } } catch { /* navigateur sans notifications */ } }
 
 /** Une erreur d'affichage laisse toujours un moyen de repartir */
-class Guard extends Component<{ children: ReactNode }, { e: Error | null }> {
+export class Guard extends Component<{ children: ReactNode }, { e: Error | null }> {
   state = { e: null as Error | null }
   static getDerivedStateFromError(e: Error) { return { e } }
   render() { return this.state.e ? <div className="gate"><h1>Cette page n’a pas pu s’afficher</h1><p>Tes données ne sont pas touchées. Détail : {this.state.e.message}</p><div className="btns"><button className="btn" onClick={() => { history.replaceState(null, '', '#dashboard'); location.reload() }}>Revenir au Dashboard</button><button className="btn ghost" onClick={() => { history.replaceState(null, '', '#reglages-sauvegarde'); location.reload() }}>Ouvrir la sauvegarde</button></div></div> : this.props.children }
@@ -66,7 +74,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
   const [metaSure, setMetaSure] = useState(false), [secret, setSecret] = useState('')
   const [error, setError] = useState('')
   const [route, setRoute] = useState(readHash)
-  const [note, setNote] = useState<{ msg: string; bad?: boolean; undo?: () => void } | null>(null)
+  const [note, setNote] = useState<{ msg: string; bad?: boolean; undo?: () => void; see?: () => void } | null>(null)
   const [vault, setVault] = useState<CryptoKey | null>(null)
   const [attach, setAttach] = useState<Attach | null>(null), [draft, setDraft] = useState<Draft | null>(null), [creating, setCreating] = useState<string | null>(null)
   const [pay, setPay] = useState<object | null>(null)
@@ -74,8 +82,8 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
   // La clé a changé sur un autre appareil : continuer avec l'ancienne rendrait les nouveaux accès illisibles
   useEffect(() => { if (held.current && kid !== undefined && kidOf(held.current) !== kid) setVault(null) }, [kid])
 
-  const toast = useCallback((msg: string, bad?: boolean, undo?: () => void) => {
-    setNote({ msg, bad, undo }); clearTimeout(timer.current)
+  const toast = useCallback((msg: string, bad?: boolean, undo?: () => void, see?: () => void) => {
+    setNote({ msg, bad, undo, see }); clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setNote(null), bad || undo ? 7000 : 2600)
   }, [])
   // Repasse devant les fenêtres ouvertes à chaque message
@@ -85,18 +93,23 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     const offs = COLLS.map(c => store.subscribe(c, (rows, sure) => {
       if (c === 'meta') setMetaSure(sure)
       setData(d => ({ ...d, [c]: rows })); setReady(r => r.has(c) ? r : new Set(r).add(c))
-    }, e => setError(store.team ? e.message : (e as { code?: string }).code ?? e.message)))
+    }, e => setError(e.message)))
     return () => offs.forEach(f => f())
   }, [store])
   useEffect(() => {
-    const f = () => setRoute(readHash())
-    addEventListener('hashchange', f); return () => removeEventListener('hashchange', f)
+    // Retour et suivant ramènent à l'endroit exact où tu étais dans la page
+    try { history.scrollRestoration = 'manual' } catch { /* vieux navigateur */ }
+    let t = 0, stop = 0; const keep = () => { clearTimeout(t); t = window.setTimeout(() => { try { history.replaceState({ ...history.state, y: Math.round(scrollY) }, '') } catch { /* cadre restreint */ } }, 160) }
+    const back = (e: PopStateEvent) => { clearTimeout(t); setRoute(readHash()); const y = +(e.state?.y ?? 0), end = performance.now() + 1500, me = ++stop, step = () => { if (me !== stop) return; scrollTo(0, y); if (Math.abs(scrollY - y) > 2 && performance.now() < end) requestAnimationFrame(step) }; requestAnimationFrame(step) }
+    const f = () => setRoute(readHash()), hand = () => { stop++ }
+    addEventListener('hashchange', f); addEventListener('popstate', back); addEventListener('scroll', keep, { passive: true }); addEventListener('wheel', hand, { passive: true }); addEventListener('touchstart', hand, { passive: true })
+    return () => { stop++; clearTimeout(t); removeEventListener('hashchange', f); removeEventListener('popstate', back); removeEventListener('scroll', keep); removeEventListener('wheel', hand); removeEventListener('touchstart', hand) }
   }, [])
   // Le coffre se referme après 5 minutes sans activité, même si l'onglet était en veille
   useEffect(() => {
     if (!vault) return
     let last = Date.now()
-    const check = () => { if (Date.now() - last > LOCK_AFTER) { setVault(null); toast('Coffre verrouillé après 5 minutes sans activité') } }
+    const check = () => { if (Date.now() - last > +lockAfter() * 60_000) { setVault(null); toast(`Coffre verrouillé après ${LOCKS[lockAfter()].toLowerCase()} sans activité`) } }
     const seen = () => { check(); last = Date.now() }
     const ev = ['pointerdown', 'keydown'] as const
     ev.forEach(e => addEventListener(e, seen, true)); document.addEventListener('visibilitychange', check)
@@ -108,6 +121,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
   useEffect(() => { try { if (!demo && Object.keys(seen).length) localStorage.setItem('yvpro-tests', JSON.stringify(seen)) } catch { /* stockage indisponible */ } }, [seen, demo])
   useEffect(() => { const f = () => setOnline(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f) } }, [])
   useEffect(() => store.pending?.subscribe((n, lost) => { setWaiting(n); if (lost) toast(lost, true) }), [store, toast])
+  const memory = useRef(seen); memory.current = seen
   const sites = useRef<Project[]>([]); sites.current = raw.projects
   const testSites = useCallback(async (ids?: string[]) => {
     if (demo) return toast('La vérification marche dans ta version installée, pas dans cette démonstration')
@@ -115,17 +129,33 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     const l = sites.current.filter(p => ids ? ids.includes(p.id) : p.status !== 'pause').flatMap(p => { const url = safeUrl(p.url); return url && (url.startsWith('https:') || location.protocol === 'http:') ? [{ id: p.id, url }] : [] })
     if (!l.length || !navigator.onLine) return
     setTesting(l.map(p => p.id))
-    const res = await Promise.all(l.map(async p => { const t0 = performance.now(); let ok = true; try { await fetch(p.url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(12_000) }) } catch { ok = false } return { ...p, ok, ms: Math.round(performance.now() - t0), checkedAt: new Date().toISOString(), local: true } satisfies Check }))
+    const res = await Promise.all(l.map(async (p): Promise<Check> => { const was = memory.current[p.id], pr = sites.current.find(x => x.id === p.id)
+      // Le lanceur fait un vrai test, comme un visiteur : code de réponse, pages suivies, certificat et domaine
+      if (localToken()) try { const same = was?.url === p.url ? was : undefined, slow = !same?.slowAt || Date.now() - +new Date(same.slowAt) > (same.domainExpires ? 864e5 : 36e5), r = await local<{ ok: boolean; status?: number; ms?: number; error?: string; pages: NonNullable<Check['pages']>; ssl?: string; dom?: string }>('check', { url: p.url, watch: pr?.watch ?? [], slow }), at = new Date().toISOString(); return { ...p, ok: r.ok, status: r.status ?? undefined, ms: r.ms ?? undefined, error: r.error ?? undefined, pages: r.pages, sslExpires: r.ssl ?? same?.sslExpires ?? null, domainExpires: r.dom ?? same?.domainExpires ?? null, slowAt: slow ? at : same?.slowAt, checkedAt: at, real: true } satisfies Check } catch { /* lanceur absent : test simple par le navigateur */ }
+      const t0 = performance.now(); let ok = true; try { await fetch(p.url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(12_000) }) } catch { ok = false } return { ...p, ok, ms: Math.round(performance.now() - t0), checkedAt: new Date().toISOString(), local: true } satisfies Check }))
     setTesting([])
     // Tout échoue d'un coup : c'est la connexion, pas les sites
     if (res.length > 1 && res.every(c => !c.ok)) { if (ids || !navigator.onLine) toast('Aucun site ne répond : vérifie ta connexion', true); return }
     if (ids) { const n = res.filter(c => c.ok).length; toast(res.length === 1 ? n ? 'Le site répond' : 'Le site ne répond pas à ton navigateur' : `${n} site${n > 1 ? 's' : ''} sur ${res.length} ${n > 1 ? 'répondent' : 'répond'}`, n < res.length) }
-    setSeen(s => ({ ...s, ...Object.fromEntries(res.map(c => { const { opened: _o, closed: _c, ...mem } = record(s[c.id]?.url === c.url ? s[c.id] : null, { ok: c.ok, ms: c.ms, error: 'Pas de réponse à ton navigateur' }, c.checkedAt, { day: today(), quiet: (sites.current.find(p => p.id === c.id)?.maint ?? '') > c.checkedAt }); return [c.id, { ...c, ...mem }] })) }))
+    // Une alerte sur l'ordinateur à l'ouverture et à la fin d'un incident, si tu l'as demandé
+    if (!ids) for (const c of res) { const pr = sites.current.find(p => p.id === c.id), x = record(memory.current[c.id]?.url === c.url ? memory.current[c.id] : null, { ok: c.ok, ms: c.ms, error: c.error ?? 'Pas de réponse', pages: c.ok ? c.pages : undefined }, c.checkedAt, { day: today(), quiet: (pr?.maint ?? '') > c.checkedAt }); if (pr) { x.opened.forEach(i => ring(`${pr.name} : ${i.kind === 'panne' ? 'site en panne' : i.kind === 'lent' ? 'site lent' : 'page à vérifier'}`, i.why, c.id)); x.closed.forEach(i => ring(`${pr.name} : c’est réglé`, i.kind === 'panne' ? 'Le site répond de nouveau' : 'Incident terminé', c.id)) } }
+    setSeen(s => ({ ...s, ...Object.fromEntries(res.map(c => { const { opened: _o, closed: _c, ...mem } = record(s[c.id]?.url === c.url ? s[c.id] : null, { ok: c.ok, ms: c.ms, error: c.error ?? 'Pas de réponse à ton navigateur', pages: c.ok ? c.pages : undefined }, c.checkedAt, { day: today(), quiet: (sites.current.find(p => p.id === c.id)?.maint ?? '') > c.checkedAt }); return [c.id, { ...c, ...mem }] })) }))
   }, [demo, toast])
   const loaded = ready.size === COLLS.length, auto = !demo && loaded && raw.projects.length > 0
   // La corbeille se vide seule au bout de 30 jours
   useEffect(() => { if (!loaded) return; const lim = new Date(Date.now() - 30 * 864e5).toISOString(), l = raw.trash.filter(x => x.at < lim); if (l.length) store.remove(l.map(x => ['trash', x.id])).catch(() => {}) }, [loaded])
   useEffect(() => { if (!auto) return; const go = () => { if (document.visibilityState === 'visible') testSites() }; go(); const i = setInterval(go, RECHECK); return () => clearInterval(i) }, [auto, testSites])
+
+  // Chaque projet prend l'icône de son site, une fois, puis se met à jour si le site change de logo
+  const tried = useRef(new Map<string, number>())
+  useEffect(() => {
+    if (!auto || !localToken()) return; let stop = false
+    void (async () => { for (const p of sites.current.filter(p => iconDue(p) && !got.has(p.id))) {
+      const k = p.id + safeUrl(p.url); if (stop || !navigator.onLine) return; if (Date.now() - (tried.current.get(k) ?? 0) < 6 * 36e5) continue; tried.current.set(k, Date.now())
+      try { const icon = await readIcon(p.url!), now = sites.current.find(x => x.id === p.id); if (now && safeUrl(now.url) === icon.of) await store.save('projects', { ...now, icon }) } catch { /* site muet ou sans icône : le symbole du projet reste */ }
+    } })()
+    return () => { stop = true }
+  }, [auto, raw.projects.map(p => p.id + p.url).join()])
 
   const value = useMemo<Ctx>(() => {
     const fail = (e: Error) => toast(`Non enregistré : ${(e as { code?: string }).code ?? e.message}`, true)
@@ -136,6 +166,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     const access = (pid?: string): Access => { if (view) return pid === view.projectId || !pid ? { mine: false, edit: view.right === 'modification', parts: view.parts, pages: pagesFor(view.parts) } : { mine: true, edit: true }; const s = pid ? got.get(pid) : undefined; return s ? { mine: false, edit: s.right === 'modification', parts: s.parts, pages: pagesFor(s.parts), share: s } : pid && data.projects.find(p => p.id === pid)?.by ? { mine: false, edit: false, parts: [], pages: ['apercu'] } : { mine: true, edit: true } }
     /** Refus dit tout de suite, au lieu d'un échec venu de la base */
     const refused = (l: { c: Coll; x: { id?: string; projectId?: string; type?: string } }[]) => { for (const { c, x } of l) { const pid = c === 'projects' ? x.id : x.projectId, a = access(pid); if (view && c !== 'journal') return a.edit ? 'Aperçu : rien n’est enregistré' : 'Lecture seule : cette personne ne peut rien changer'; if (a.mine) continue; if (c === 'projects') return `Seul ${a.share?.ownerName ?? 'son propriétaire'} peut modifier ce projet`; if (!a.edit) return `Dossier en lecture seule. Demande le droit de modifier à ${a.share?.ownerName ?? 'son propriétaire'}`; const r = rubOf(c, x); if (!r || !a.parts!.includes(r)) return 'Cette rubrique n’est pas partagée avec toi' } return '' }
+    const goTo = (r: string) => { setRoute(r); try { if (location.hash !== hashOf(r)) { history.replaceState({ ...history.state, y: Math.round(scrollY) }, ''); history.pushState({ y: 0 }, '', hashOf(r)) } } catch { /* cadre restreint */ } scrollTo(0, 0) }
     const apply = (l: Change[], msg?: string) => {
       const no = refused(l.flatMap(ch => { const old = 'part' in ch ? (data[ch.c] as { id: string }[]).find(x => x.id === ch.id) : undefined, x = 'part' in ch ? { ...old, ...ch.part } : ch.item; return [...(old ? [{ c: ch.c, x: old }] : []), { c: ch.c, x }] as never[] })); if (no) return toast(no, true)
       const owner = (pid?: string) => got.get(pid ?? '')?.ownerId ?? ''
@@ -152,7 +183,8 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
       }
       if (!say) return
       const pid = first && pidOf(first.c, first.x), text = (word: string) => first!.c === 'projects' || lot ? word : `${word} : ${nameOf(first!.x)}`
-      toast(say, false, plain ? () => { Promise.all(back.map(f => f())).catch(fail); if (pid) write(pid, text(`Annulé, ${msg![0].toLowerCase()}${msg!.slice(1)}`)); toast('Annulé') } : undefined)
+      const made = l.length === 1 && !('part' in l[0]) ? l[0] : undefined, spot = made ? whereIs(made.c, made.item as { id: string }, route) : ''
+      toast(say, false, plain ? () => { Promise.all(back.map(f => f())).catch(fail); if (pid) write(pid, text(`Annulé, ${msg![0].toLowerCase()}${msg!.slice(1)}`)); toast('Annulé') } : undefined, spot && !document.querySelector('dialog[open] dialog[open]') ? () => goTo(spot) : undefined)
       if (!pid) return
       write(pid, text(msg!))
       const old = data.journal.filter(j => j.projectId === pid).sort((a, b) => b.at.localeCompare(a.at)).slice(KEEP)
@@ -160,7 +192,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     }
     return {
       data, own, team, view, setView, access, store, demo, route, toast, vault, setVault, apply,
-      go(r) { setRoute(r); try { history.pushState(null, '', hashOf(r)) } catch { /* cadre restreint */ } scrollTo(0, 0) },
+      go: goTo,
       save(c, item, msg) { apply([{ c, item } as unknown as Change], msg) },
       patch(c, id, part, msg) { apply([{ c, id, part } as unknown as Change], msg) },
       testSites, testing, online, waiting,
@@ -189,7 +221,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     }
   }, [data, own, team, view, got, store, demo, route, toast, vault, pay, attach, draft, creating, metaSure, secret, testSites, testing, online, waiting])
 
-  if (error) return <div className="gate"><h1>{store.team ? 'Lecture impossible' : 'Accès refusé par la base'}</h1><p>{store.team ? error : <>Firebase a répondu « {error} ». Vérifie que tu es connecté avec l’adresse indiquée dans firestore.rules et que les règles sont déployées.</>}</p><button className="btn" onClick={() => location.reload()}>Réessayer</button></div>
+  if (error) return <div className="gate"><h1>Lecture impossible</h1><p>{error}</p><button className="btn" onClick={() => location.reload()}>Réessayer</button></div>
   if (!loaded) return <Splash />
-  return <C.Provider value={value}><Guard>{children}</Guard><div className="toast-zone" role="status" popover="manual" ref={zone}>{note && <div className={note.bad ? 'toast bad' : 'toast'}>{note.msg}{note.undo && <button onClick={note.undo}>Annuler</button>}</div>}</div></C.Provider>
+  return <C.Provider value={value}><Guard>{children}</Guard><div className="toast-zone" role="status" popover="manual" ref={zone}>{note && <div className={note.bad ? 'toast bad' : 'toast'}>{note.msg}{note.see && <button onClick={() => { setNote(null); note.see!() }}>Voir</button>}{note.undo && <button onClick={note.undo}>Annuler</button>}</div>}</div></C.Provider>
 }

@@ -9,7 +9,7 @@ import type { Project } from '../types'
 import { useCopy } from '../bits'
 
 const LINKS = () => location.origin + location.pathname
-export const partsText = (l: Rub[]) => l.map(r => RUBS[r].label).join(', ')
+const partsText = (l: Rub[]) => l.map(r => RUBS[r].label).join(', ')
 const flip = <T,>(l: T[], x: T) => l.includes(x) ? l.filter(y => y !== x) : [...l, x]
 /** Choix du droit, des rubriques et de la fin d'accès, le même pour créer et pour modifier */
 function Rights({ v, set }: { v: { right: Right; parts: Rub[]; until: string }; set(x: Partial<typeof v>): void }) {

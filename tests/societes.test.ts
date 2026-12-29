@@ -1,0 +1,16 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { findCompany, kindOfNaf, nafLabel, niceName, notices, registry, sirenIn, toCompany } from '../src/lib/company.ts'
+import { dossierOf, planOf } from '../src/lib/dossier.ts'
+const S = '552032534', X = { siren: S, nom_raison_sociale: 'DANONE SA', activite_principale: '43.21A', nature_juridique: '5505', siege: { siret: '55203253400646', adresse: '17 BD HAUSSMANN 75009 PARIS' }, dirigeants: [{ nom: 'CABINET', denomination: 'AUDIT SA', qualite: 'Commissaire aux comptes titulaire' }, { nom: 'DUPONT-MARTIN', prenoms: 'JEAN PAUL', qualite: 'Président' }], finances: { '2024': { ca: 1 }, '2025': { ca: 2000000, resultat_net: -5 } }, complements: { est_rge: true }, etat_administratif: 'A' }
+const f = (x: any) => (async () => Response.json({ results: [x] })) as any
+test('registre : dirigeant, activité, chiffres, nom masqué', async () => {
+  const [r] = await findCompany(S, f(X)); assert.equal(r.manager, 'Jean Dupont-Martin'); assert.equal(r.activity, 'Travaux de construction spécialisés'); assert.equal(r.money![0].year, '2025'); assert.deepEqual(r.marks, ['RGE']); assert.equal(kindOfNaf(r.naf), 'btp'); assert.equal(nafLabel('62.02A'), 'Informatique et conseil')
+  const [h] = await findCompany(S, f({ ...X, nom_raison_sociale: null, nom_complet: '[NON-DIFFUSIBLE]', dirigeants: [{ nom: '[NON-DIFFUSIBLE]', prenoms: '[NON-DIFFUSIBLE]' }] })); assert.ok(h.hidden && h.name === '' && !h.manager); assert.ok(!('heads' in toCompany(r, 'i', 'a'))); assert.equal(niceName('DCR DESIGN SAS'), 'DCR Design')
+})
+test('annonces légales : capital et RCS de la bonne société', async () => {
+  const n = await notices(S, (async () => Response.json({ total_count: 1, results: [{ dateparution: '2026-09-02', familleavis_lib: 'Modifications diverses', tribunal: 'Greffe', url_complete: 'https://www.bodacc.fr/x', listepersonnes: JSON.stringify({ personne: { numeroImmatriculation: { numeroIdentification: '552 032 534', nomGreffeImmat: 'Paris' }, capital: { montantCapital: '1000.5', devise: 'EUR' } } }), modificationsgenerales: '{"descriptif":"capital"}' }, { url_complete: 'javascript:x' }] })) as any); assert.equal(n.list.length, 1); assert.equal(n.rcs, 'Paris'); assert.match(n.capital!, /1\s000,5 €/); await assert.rejects(notices('123456789')) })
+test('dossier créé avec sa société, sans doublon', async () => {
+  const [r] = await findCompany(S, f(X)), d: any = { projects: [], companies: [], contacts: [] }; let i = 0; const id = () => 'n' + ++i, a = dossierOf(r, planOf(r), d, id, '2026-12-29T00:00:00Z'), p = a.list.find(x => x.c === 'projects') as any; assert.equal(p.item.companyId, a.companyId); assert.equal(p.item.kind, 'btp'); assert.equal(p.item.name, 'Danone'); assert.ok(a.list.some(x => x.c === 'contacts')); assert.ok(a.list.some(x => x.c === 'tasks'))
+  const b = dossierOf(r, { ...planOf(r), into: 'p9' }, { ...d, companies: [{ id: 'c1', siren: S, name: 'D' }] }, id, '2026-12-29T00:00:00Z'); assert.deepEqual(b.list[0], { c: 'projects', id: 'p9', part: { companyId: 'c1' } }); assert.ok(registry('https://www.societe.com/societe/danone-552032534.html') && sirenIn('https://www.societe.com/societe/danone-552032534.html') === S && !registry('https://danone.com'))
+})

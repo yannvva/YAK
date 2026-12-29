@@ -13,7 +13,7 @@ export function parseRepo(s?: string): string | undefined {
   const m = s?.trim().match(/^(?:https?:\/\/(?:www\.)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)?([\w-]+)\/([\w.-]+?)(?:\.git)?(?:\/.*)?$/i)
   return m && m[2] !== '.' && m[2] !== '..' ? `${m[1]}/${m[2]}` : undefined
 }
-export class GitHubError extends Error {}
+class GitHubError extends Error {}
 type Get = typeof fetch
 async function get(path: string, token?: string, f: Get = fetch): Promise<any> {
   let r: Response
@@ -26,7 +26,7 @@ async function get(path: string, token?: string, f: Get = fetch): Promise<any> {
 }
 const WEEK = 7 * 864e5, line = (s: string) => s.split('\n')[0].slice(0, 140)
 /** Commits par semaine sur n semaines, la plus récente en dernier */
-export function perWeek(dates: string[], now: number, n = 12) {
+function perWeek(dates: string[], now: number, n = 12) {
   const w = Array<number>(n).fill(0)
   for (const d of dates) { const i = n - 1 - Math.floor((now - new Date(d).getTime()) / WEEK); if (i >= 0 && i < n) w[i]++; else if (i === n) w[n - 1]++ }
   return w
@@ -36,20 +36,26 @@ export async function readRepo(repo: string, token?: string, f: Get = fetch, now
   // Un droit manquant ou une fonction désactivée ne bloque pas le reste : la rubrique vaut null
   const opt = (path: string) => get(p + path, token, f).catch(() => null)
   const since = new Date(now - 12 * WEEK).toISOString()
-  const [recent, pulls, issues, branches, runs, release, deps] = await Promise.all([opt('/commits?per_page=100&since=' + since), opt('/pulls?state=open&per_page=20'), r.has_issues ? opt('/issues?state=open&per_page=30') : [], opt('/branches?per_page=30'), opt('/actions/runs?per_page=1&branch=' + encodeURIComponent(r.default_branch)), opt('/releases/latest'), opt('/deployments?per_page=1')])
+  const [recent, pulls, issues, branches, runs, release, deps, langs] = await Promise.all([opt('/commits?per_page=100&since=' + since), opt('/pulls?state=open&per_page=20'), r.has_issues ? opt('/issues?state=open&per_page=30') : [], opt('/branches?per_page=30'), opt('/actions/runs?per_page=10'), opt('/releases/latest'), opt('/deployments?per_page=1'), opt('/languages')])
   const list: any[] = recent?.length ? recent : await opt('/commits?per_page=8') ?? []
   const commit = (c: any): Commit => ({ sha: c.sha.slice(0, 7), msg: line(c.commit.message), by: c.author?.login ?? c.commit.author?.name ?? 'Inconnu', at: c.commit.committer?.date ?? c.commit.author?.date, url: c.html_url })
   const ref = (x: any): Ref => ({ n: x.number, title: line(x.title), by: x.user?.login ?? '', at: x.created_at, url: x.html_url, ...(x.draft && { draft: true }) })
-  const run = runs?.workflow_runs?.[0], dep = deps?.[0], st = dep && (await opt(`/deployments/${dep.id}/statuses?per_page=1`))?.[0]
+  const toRun = (x: any) => ({ name: x.name ?? 'Tests', status: x.status, result: x.conclusion, at: x.updated_at, url: x.html_url, branch: x.head_branch }), all: any[] = runs?.workflow_runs ?? [], run = all.find(x => x.head_branch === r.default_branch) ?? all[0], bytes = Object.entries((langs ?? {}) as Record<string, number>), sum = bytes.reduce((n, x) => n + x[1], 0) || 1, who = new Map<string, number>(); for (const c of list) { const n = commit(c).by; who.set(n, (who.get(n) ?? 0) + 1) }
+  const dep = deps?.[0], st = dep && (await opt(`/deployments/${dep.id}/statuses?per_page=1`))?.[0]
   return {
     repo: r.full_name, url: r.html_url, private: r.private, branch: r.default_branch, language: r.language ?? undefined, pushedAt: r.pushed_at,
-    commits: list.slice(0, 12).map(commit), weeks: perWeek((recent ?? []).map((c: any) => commit(c).at), now), more: recent?.length === 100,
+    commits: list.slice(0, 20).map(commit), weeks: perWeek((recent ?? []).map((c: any) => commit(c).at), now), more: recent?.length === 100,
     pulls: pulls && pulls.map(ref), issues: issues && issues.filter((x: any) => !x.pull_request).map(ref), branches: branches && branches.map((b: any) => b.name),
-    run: run ? { name: run.name ?? 'Tests', status: run.status, result: run.conclusion, at: run.updated_at, url: run.html_url, branch: run.head_branch } : null,
+    run: run ? toRun(run) : null, runs: all.slice(0, 6).map(toRun), langs: bytes.slice(0, 6).map(([n, b]): [string, number] => [n, Math.round(b / sum * 1000) / 10]), authors: [...who].sort((a, b) => b[1] - a[1]).slice(0, 5), desc: r.description ?? undefined, home: r.homepage || undefined, kb: r.size, license: r.license?.spdx_id && r.license.spdx_id !== 'NOASSERTION' ? r.license.spdx_id : undefined,
     release: release ? { tag: release.tag_name, at: release.published_at, url: release.html_url } : null,
     deploy: dep ? { env: dep.environment, state: st?.state ?? 'pending', at: st?.created_at ?? dep.created_at, url: st?.environment_url || undefined } : null,
   }
 }
+export type Entry = { name: string; path: string; dir: boolean; size: number }
+/** Contenu d'un dossier du dépôt, dossiers d'abord */
+export async function listDir(repo: string, path = '', token?: string, f: Get = fetch): Promise<Entry[]> { const r = await get(`/repos/${repo}/contents/${path.split('/').filter(Boolean).map(encodeURIComponent).join('/')}`, token, f); return (Array.isArray(r) ? r : []).map((x: any): Entry => ({ name: x.name, path: x.path, dir: x.type === 'dir', size: x.size ?? 0 })).sort((a: Entry, b: Entry) => +b.dir - +a.dir || a.name.localeCompare(b.name)) }
+export type CommitDetail = { sha: string; msg: string; by: string; at: string; url: string; add: number; del: number; files: { name: string; add: number; del: number; state: string; patch?: string }[] }
+export async function readCommit(repo: string, sha: string, token?: string, f: Get = fetch): Promise<CommitDetail> { const c = await get(`/repos/${repo}/commits/${encodeURIComponent(sha)}`, token, f); return { sha: c.sha.slice(0, 7), msg: c.commit.message, by: c.author?.login ?? c.commit.author?.name ?? 'Inconnu', at: c.commit.committer?.date ?? c.commit.author?.date, url: c.html_url, add: c.stats?.additions ?? 0, del: c.stats?.deletions ?? 0, files: (c.files ?? []).slice(0, 100).map((x: any) => ({ name: x.filename, add: x.additions, del: x.deletions, state: x.status, patch: typeof x.patch === 'string' ? x.patch.slice(0, 20_000) : undefined })) } }
 export type RepoLine = { repo: string; pushedAt: string; private: boolean; description?: string; homepage?: string; language?: string; issues?: number; archived?: boolean }
 export async function myRepos(token: string, f: Get = fetch): Promise<RepoLine[]> {
   const out: RepoLine[] = []

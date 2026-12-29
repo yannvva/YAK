@@ -8,7 +8,7 @@ import { fold } from '../lib/quick'
 import { MyShares } from './Share'
 
 /** Pages que le superadmin peut retirer à un utilisateur */
-export const MODULES: Record<string, string> = { agents: 'Agents', argent: 'Argent', mail: 'Mail', coffre: 'Accès et clés', reseaux: 'Réseaux sociaux', contacts: 'Contacts et mails', societes: 'Sociétés', documents: 'Documents', drive: 'Google Drive', github: 'GitHub', diffusion: 'Diffusion', surveillance: 'Surveillance' }
+export const MODULES: Record<string, string> = { agents: 'Agents', argent: 'Argent', mail: 'Mail', coffre: 'Accès et clés', reseaux: 'Réseaux sociaux', contacts: 'Contacts et mails', societes: 'Sociétés', documents: 'Documents', drive: 'Google Drive', github: 'GitHub', diffusion: 'Diffusion', surveillance: 'Surveillance', flux: 'Automatisations' }
 const at = (s: string) => new Date(s).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 export function TeamPage({ sub }: { sub?: string }) {
   const { team, go } = useApp(), boss = team?.me.role === 'superadmin', tabs: Record<string, string> = { ...(boss && { comptes: 'Utilisateurs' }), partages: 'Partages', ...(boss && { regles: 'Règles', journal: 'Journal' }) }, tab = sub && sub in tabs ? sub : Object.keys(tabs)[0]

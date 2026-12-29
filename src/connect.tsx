@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { KeyRound, ExternalLink } from 'lucide-react'
 import { useApp } from './ctx'
 import { Confirm, Modal } from './ui'
-import { UnlockModal } from './pages/Vault'
+import { UnlockModal } from './pages/Unlock'
 import { seal, unseal } from './lib/vault'
 import { measure, parseRepo, readRepo, TOKEN_URL, whoAmI } from './lib/github'
 import { isClaudeKey } from './lib/agents'
@@ -14,7 +14,7 @@ export const CX = { github: 'cx-github', pagespeed: 'cx-pagespeed', claude: 'cx-
 const STALE = 10 * 60_000
 const DEMO = 'GitHub et les mesures marchent dans ta version installée. Ici, ce sont des exemples.'
 
-export function useToken(which: keyof typeof CX) {
+function useToken(which: keyof typeof CX) {
   const { data, vault } = useApp(), s = data.secrets.find(x => x.id === CX[which])
   return { exists: !!s, locked: !!s && !vault, read: async () => s && vault ? (await unseal(vault, s)).password : undefined }
 }
@@ -55,8 +55,10 @@ export function useMeasure(p: Project) {
   } }
 }
 
-function TokenForm({ which, onClose }: { which: keyof typeof CX; onClose(): void }) {
-  const { vault, save, toast } = useApp(), [v, setV] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), gh = which === 'github', cl = which === 'claude', NAME = { github: 'GitHub', pagespeed: 'PageSpeed', claude: 'Claude' }[which]
+/** Ouvre d'abord le coffre s'il est fermé ou à créer, puis la fenêtre voulue */
+export function Gate({ children, onClose }: { children: ReactNode; onClose(): void }) { const { vault } = useApp(), was = useRef(false); if (vault) was.current = true; return vault || was.current ? <>{children}</> : <UnlockModal onClose={() => { if (!was.current) onClose() }} /> }
+export function TokenForm({ which, start = '', onClose }: { which: keyof typeof CX; start?: string; onClose(): void }) {
+  const { vault, save, toast } = useApp(), [v, setV] = useState(start), [err, setErr] = useState(''), [busy, setBusy] = useState(false), gh = which === 'github', cl = which === 'claude', NAME = { github: 'GitHub', pagespeed: 'PageSpeed', claude: 'Claude' }[which]
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr('')
     const k = v.trim()
@@ -71,12 +73,12 @@ function TokenForm({ which, onClose }: { which: keyof typeof CX; onClose(): void
       toast(gh ? `GitHub relié au compte ${who}` : NAME + ' relié'); onClose()
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
-  return <Modal title={'Relier ' + NAME} onClose={onClose}><form onSubmit={submit} noValidate>
+  return <Modal guard icon={KeyRound} title={'Relier ' + NAME} sub={gh ? 'Tes dépôts, en lecture seule' : cl ? 'Rédaction et analyse par tes agents' : 'Vitesse de tes sites, facultatif'} onClose={onClose}><form onSubmit={submit} noValidate>
     {gh ? <><ol className="steps"><li><a className="link" href={TOKEN_URL} target="_blank" rel="noopener noreferrer">Ouvre cette page GitHub <ExternalLink size={15} aria-hidden /></a>. Les droits sont déjà réglés sur la lecture seule.</li><li>Dans « Repository access », choisis tous tes dépôts ou seulement certains.</li><li>Crée le jeton, puis colle-le ici.</li></ol><p className="quiet">Il est valable 90 jours. YAK te préviendra avant la fin.</p></>
       : cl ? <ol className="steps"><li><a className="link" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Crée une clé dans la console Claude <ExternalLink size={15} aria-hidden /></a>, réservée à YAK.</li><li>Fixe une limite de dépense mensuelle dans la console.</li><li>Colle la clé ici : elle est chiffrée dans ton coffre.</li></ol>
-      : <p className="quiet">Facultatif : sans clé, Google limite le nombre de mesures. Crée une clé dans Google Cloud et limite-la à « PageSpeed Insights API ».</p>}
-    <div className="field"><label htmlFor="tok">{gh ? 'Jeton GitHub' : cl ? 'Clé Claude API' : 'Clé Google'}</label><input id="tok" type="password" className="pw" autoComplete="off" value={v} onChange={e => setV(e.target.value)} /></div>
-    {err && <small className="err" role="alert">{err}</small>}<footer><button type="button" className="btn ghost" onClick={onClose}>Annuler</button><button className="btn" disabled={!v || busy}>{busy ? 'Vérification…' : 'Relier'}</button></footer></form></Modal>
+      : <ol className="steps"><li><a className="link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Crée une clé dans Google Cloud <ExternalLink size={15} aria-hidden /></a>.</li><li>Limite-la à « PageSpeed Insights API », puis colle-la ici. Sans clé, Google limite le nombre de mesures.</li></ol>}
+    <div className="field"><label htmlFor="tok">{gh ? 'Jeton GitHub' : cl ? 'Clé Claude API' : 'Clé Google'}</label><input id="tok" type="password" className="pw" autoComplete="off" value={v} onChange={e => { setV(e.target.value); setErr('') }} /><small>Testée, puis chiffrée dans ton coffre.</small></div>
+    {err && <p className="err" role="alert">{err}</p>}<footer><button type="button" className="btn ghost" onClick={onClose}>Annuler</button><button className="btn" disabled={!v || busy}>{busy ? 'Vérification…' : 'Relier'}</button></footer></form></Modal>
 }
 export function ConnectButton({ which, label }: { which: keyof typeof CX; label?: string }) {
   const { vault, demo, toast, remove } = useApp(), t = useToken(which), [step, setStep] = useState<'' | 'unlock' | 'token' | 'off'>('')

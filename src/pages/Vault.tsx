@@ -1,15 +1,23 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import { AtSign, ChevronDown, Copy, Database, Eye, EyeOff, FileCode, KeyRound, Lock, LogIn, Mail, Pencil, Plus, RefreshCw, Terminal, Trash2, UserRound, Zap, type LucideIcon } from 'lucide-react'
-import { newId, useApp } from '../ctx'
-import { Confirm, day, Empty, IconBtn, Modal, ProjectSelect, Segment, Tag } from '../ui'
+import { lockRing } from '../wallet'
+import { Suspense, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { AtSign, Check, ChevronDown, Copy, Database, Eye, EyeOff, FileCode, FileUp, KeyRound, Lock, LogIn, Mail, Pencil, Plus, RefreshCw, ShieldCheck, Terminal, Trash2, TriangleAlert, UserRound, Zap, type LucideIcon } from 'lucide-react'
+import { lockAfter, LOCKS, newId, useApp } from '../ctx'
+import { Confirm, day, Empty, IconBtn, Modal, ProjectSelect, Segment, Tag, useFilter, useMore } from '../ui'
 import { changeMaster, createVault, dbUrl, generate, openVault, seal, sshCommand, sshPair, unseal, type Clear } from '../lib/vault'
+import { checkup, importRows, SERVICES, stolenCount, type Found, type Issue } from '../lib/access'
 import { ServiceIcon } from '../parts'
 import { addDays, hostOf, safeUrl, today } from '../lib/logic'
 import { local, localToken } from '../lib/local'
-import { ENVS, NETS, profileUrl, type MailAnswer, type MailCall, type Coll, type Secret, type SecretType } from '../types'
+import { ENVS, NETS, profileUrl, type MailAnswer, type MailCall, type Coll, type Project, type Secret, type SecretType } from '../types'
 import { useCopy } from '../bits'
+import { Menu } from '../files'
+import { later } from '../later'
+import { Force, MIN, Unlock, UnlockModal, useVaultGate } from './Unlock'
+import { fold } from '../lib/quick'
+import { Select } from '../select'
 
-const MIN = 12
+const MailConnect = later(() => import('./Connections'), 'MailConnect')
+type Start = { type?: SecretType; svc?: typeof SERVICES[number] }
 type F = { key: string; label: string; secret?: boolean; area?: boolean; gen?: boolean; need?: boolean; half?: boolean; select?: Record<string, string>; hint?: string }
 const NOTE: F = { key: 'note', label: 'Note', area: true }, URLF: F = { key: 'url', label: 'Page de connexion ou console' }
 export const TYPES: Record<SecretType, { label: string; many: string; icon: LucideIcon; ex: string; fields: F[] }> = {
@@ -23,87 +31,63 @@ export const TYPES: Record<SecretType, { label: string; many: string; icon: Luci
   env: { label: 'Fichier .env', many: 'Fichiers .env', icon: FileCode, ex: 'Variables de production', fields: [{ key: 'password', label: 'Contenu du fichier', secret: true, area: true, need: true }, NOTE] },
 }
 const typeOf = (s: Secret): SecretType => s.type ?? 'login'
-export function useVaultGate() { const { data, vault } = useApp(); return { meta: data.meta.find(m => m.id === 'vault'), vault } }
-
-export function Unlock({ bare }: { bare?: boolean }) {
-  const { store, setVault, demo, metaSure } = useApp(), { meta } = useVaultGate(), id = useId()
-  const [a, setA] = useState(''), [b, setB] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent) {
-    e.preventDefault(); setErr('')
-    if (!meta && a.length < MIN) return setErr(`${MIN} caractères au minimum. Une phrase de quatre ou cinq mots marche bien.`)
-    if (!meta && a !== b) return setErr('Les deux saisies sont différentes')
-    setBusy(true)
-    try {
-      if (meta) setVault(await openVault(a, meta))
-      else { const v = await createVault(a); await store.createVault(v.meta); setVault(v.key) }
-    } catch (x) { if (!meta && (x as Error).message.includes('coffre')) return setErr((x as Error).message); if (!meta && /offline|unavailable/i.test(String((x as { code?: string }).code ?? x))) return setErr('Il faut une connexion Internet pour créer le coffre.'); setErr(meta ? 'Mot de passe maître incorrect' : 'Ce navigateur ne permet pas le chiffrement ici. Ouvre le site en https.') } finally { setBusy(false) }
-  }
-  if (!meta && !metaSure) return <div className={bare ? 'unlock bare' : 'unlock'}><p>Connexion à Internet nécessaire : YAK doit vérifier si ton coffre existe déjà avant de l’afficher sur cet appareil.</p></div>
-  return <form className={bare ? 'unlock bare' : 'unlock'} onSubmit={submit} noValidate>
-    {!bare && <><Lock size={28} aria-hidden /><h2>{meta ? 'Ouvrir le coffre' : 'Créer ton coffre'}</h2></>}
-    <p>{meta ? 'Il se referme après 5 minutes sans activité.' : 'Ce mot de passe maître chiffre tous tes accès : mots de passe, clés API, clés SSH, bases. Il n’est enregistré nulle part : si tu l’oublies, le contenu du coffre est perdu.'}</p>
-    {demo && <p className="warn">Démonstration : n’entre aucun vrai mot de passe ni aucune vraie clé ici.</p>}
-    <div className="field"><label htmlFor={id}>Mot de passe maître</label><input id={id} type="password" autoFocus autoComplete={meta ? 'current-password' : 'new-password'} value={a} onChange={e => setA(e.target.value)} /></div>
-    {!meta && <div className="field"><label htmlFor={id + 'b'}>Encore une fois</label><input id={id + 'b'} type="password" autoComplete="new-password" value={b} onChange={e => setB(e.target.value)} /></div>}
-    {err && <small className="err" role="alert">{err}</small>}
-    <button className="btn" disabled={busy || !a}>{busy ? 'Vérification…' : meta ? 'Ouvrir' : 'Créer le coffre'}</button>
-  </form>
-}
-/** Ferme la fenêtre dès que le coffre s'ouvre */
-export function UnlockModal({ onClose }: { onClose(): void }) {
-  const { meta, vault } = useVaultGate()
-  useEffect(() => { if (vault) onClose() }, [vault])
-  return <Modal title={meta ? 'Ouvrir le coffre' : 'Créer ton coffre'} onClose={onClose}><Unlock bare /></Modal>
-}
-
 /** Réglages connus : lecture, envoi, port d'envoi */
-const HOSTS: [string, RegExp, string, string, string][] = [['Gmail', /^(gmail|googlemail)\./, 'imap.gmail.com', 'smtp.gmail.com', '465'], ['OVH', /(?!)/, 'ssl0.ovh.net', 'ssl0.ovh.net', '465'], ['Hostinger', /(?!)/, 'imap.hostinger.com', 'smtp.hostinger.com', '465'], ['IONOS', /(?!)/, 'imap.ionos.fr', 'smtp.ionos.fr', '465'], ['Gandi', /(?!)/, 'mail.gandi.net', 'mail.gandi.net', '465'], ['Infomaniak', /(?!)/, 'mail.infomaniak.com', 'mail.infomaniak.com', '465'], ['Zoho', /^zoho\./, 'imap.zoho.eu', 'smtp.zoho.eu', '465'], ['iCloud', /^(icloud|me|mac)\./, 'imap.mail.me.com', 'smtp.mail.me.com', '587'], ['Yahoo', /^yahoo\./, 'imap.mail.yahoo.com', 'smtp.mail.yahoo.com', '465'], ['Orange', /^(orange|wanadoo)\./, 'imap.orange.fr', 'smtp.orange.fr', '465'], ['Free', /^free\.fr/, 'imap.free.fr', 'smtp.free.fr', '465']]
-export function SecretForm({ item, clear, projectId, type, onClose }: { item?: Secret; clear?: Clear; projectId?: string; type?: SecretType; onClose(): void }) {
-  const { vault, save, toast, demo, store } = useApp(), id = useId()
-  const [t, setT] = useState<SecretType>(item ? typeOf(item) : type ?? 'login'), [label, setLabel] = useState(item?.label ?? ''), [pid, setPid] = useState(item?.projectId ?? projectId ?? '')
+export const HOSTS: [string, RegExp, string, string, string][] = [['Gmail', /^(gmail|googlemail)\./, 'imap.gmail.com', 'smtp.gmail.com', '465'], ['OVH', /(?!)/, 'ssl0.ovh.net', 'ssl0.ovh.net', '465'], ['Hostinger', /(?!)/, 'imap.hostinger.com', 'smtp.hostinger.com', '465'], ['IONOS', /(?!)/, 'imap.ionos.fr', 'smtp.ionos.fr', '465'], ['Gandi', /(?!)/, 'mail.gandi.net', 'mail.gandi.net', '465'], ['Infomaniak', /(?!)/, 'mail.infomaniak.com', 'mail.infomaniak.com', '465'], ['Zoho', /^zoho\./, 'imap.zoho.eu', 'smtp.zoho.eu', '465'], ['iCloud', /^(icloud|me|mac)\./, 'imap.mail.me.com', 'smtp.mail.me.com', '587'], ['Yahoo', /^yahoo\./, 'imap.mail.yahoo.com', 'smtp.mail.yahoo.com', '465'], ['Orange', /^(orange|wanadoo)\./, 'imap.orange.fr', 'smtp.orange.fr', '465'], ['Free', /^free\.fr/, 'imap.free.fr', 'smtp.free.fr', '465']]
+export function SecretForm({ item, clear, projectId, type, svc, onClose }: { item?: Secret; clear?: Clear; projectId?: string; type?: SecretType; svc?: typeof SERVICES[number]; onClose(): void }) {
+  const { vault, save, toast, demo, data, setSecret } = useApp(), id = useId()
+  const [t, setT] = useState<SecretType>(item ? typeOf(item) : type ?? 'login'), [label, setLabel] = useState(item?.label ?? svc?.[0] ?? ''), [pid, setPid] = useState(item?.projectId ?? projectId ?? '')
   const [handle, setHandle] = useState(item?.handle ?? ''), [net, setNet] = useState(item?.net ?? 'instagram'), pub = t === 'social' || t === 'mail'
-  const [env, setEnv] = useState(item?.env ?? ''), [expires, setExpires] = useState(item?.expires ?? ''), [c, setC] = useState<Clear>(clear ?? {}), [show, setShow] = useState<Record<string, boolean>>({}), [err, setErr] = useState(''), [ask, setAsk] = useState(false)
-  const set = (x: Clear) => setC(o => ({ ...o, ...x })), fields = TYPES[t].fields
+  const [env, setEnv] = useState(item?.env ?? ''), [expires, setExpires] = useState(item?.expires ?? ''), [c, setC] = useState<Clear>(clear ?? (svc ? { url: svc[2], ...(svc[3] && { var: svc[3] }) } : {})), [show, setShow] = useState<Record<string, boolean>>({}), [err, setErr] = useState(''), [ask, setAsk] = useState(false)
+  // Un simple mot de passe tient en trois cases ; le reste s'ouvre à la demande
+  const [full, setFull] = useState(!!item || !!svc || !!type && type !== 'login'), easy = !full && t === 'login'
+  const set = (x: Clear) => setC(o => ({ ...o, ...x })), fields = easy ? [{ ...URLF, label: 'Adresse du site' }, ...TYPES.login.fields.filter(f => f.key === 'login' || f.key === 'password')] : TYPES[t].fields, take = (x: typeof SERVICES[number]) => { setT(x[1]); setLabel(x[0]); set({ url: x[2], var: x[3] ?? '' }) }, late = !!item?.expires && item.expires <= addDays(today(), 30)
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const h = handle.trim(), name = label.trim() || (t === 'mail' ? h : t === 'social' && h ? `${NETS[net][0]} ${h}` : '')
+    if (c.url?.trim() && !/^https?:\/\//i.test(c.url.trim()) && /^[\w-]+(\.[\w-]+)+/.test(c.url.trim())) c.url = 'https://' + c.url.trim()
+    const site = hostOf(c.url), own = data.projects.find(p => site && hostOf(p.url) && (site === hostOf(p.url) || site.endsWith('.' + hostOf(p.url)))), h = handle.trim(), name = label.trim() || (easy ? site : '') || (t === 'mail' ? h : t === 'social' && h ? `${NETS[net][0]} ${h}` : '')
     if (t === 'mail' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(h)) return setErr('Écris l’adresse de la boîte')
     if (t === 'mail' && c.smtp && !['465', '587'].includes(c.smtpPort || '465')) return setErr('Le port d’envoi doit être 465 ou 587')
     if (t === 'mail' && c.port && c.port !== '993') return setErr('Seul le port sécurisé 993 est accepté')
-    const miss = !name ? 'le nom' : fields.find(f => f.need && !c[f.key]?.trim())?.label.toLowerCase()
+    const miss = !name ? easy ? 'l’adresse du site' : 'le nom' : fields.find(f => f.need && !c[f.key]?.trim())?.label.toLowerCase()
     if (miss) return setErr(`Il manque : ${miss}`)
     if (!vault) return setAsk(true)
     const sid = item?.id ?? newId(), keep: Clear = {}
     for (const f of fields) { const v = f.key === 'engine' ? c.engine || 'postgresql' : c[f.key]; if (v) keep[f.key] = v }
-    try { save('secrets', { id: sid, type: t, label: name, handle: pub ? h || undefined : undefined, net: t === 'social' ? net : undefined, env: env || undefined, expires: expires || undefined, projectId: pid || undefined, ...await seal(vault, sid, keep), createdAt: item?.createdAt ?? new Date().toISOString() }, item ? 'Accès modifié' : 'Accès ajouté'); onClose() }
+    try { save('secrets', { id: sid, type: t, label: name, handle: pub ? h || undefined : undefined, net: t === 'social' ? net : undefined, env: env || undefined, expires: expires || undefined, projectId: pid || own?.id || undefined, ...await seal(vault, sid, keep), createdAt: item?.createdAt ?? new Date().toISOString() }, item ? 'Accès modifié' : 'Accès ajouté'); onClose() }
     catch { toast('Chiffrement impossible, rien n’a été enregistré', true) }
   }
+  // Coffre ouvert en cours de route : l'enregistrement reprend tout seul
+  const box = useRef<HTMLFormElement>(null), again = useRef<(() => void) | null>(null); again.current = vault ? () => box.current?.requestSubmit() : null
   const [okm, setOkm] = useState(''), [testing, setTesting] = useState(false)
   async function tryMail() {
-    setErr(''); setOkm(''); if (demo) return setErr('Le test marche dans ta version installée.'); if (!localToken() && !store.mail) return setErr('Relie le lanceur local ou installe la fonction mail, dans Réglages, Mail.')
+    setErr(''); setOkm(''); if (demo) return setErr('Le test marche dans ta version installée.'); if (!localToken()) return setErr('Relie le lanceur local dans Réglages, Mail.')
     setTesting(true); const q: MailCall = { op: 'test', host: (c.host ?? '').trim(), port: 993, user: c.login || handle.trim(), pass: c.password ?? '', ...(c.smtp && { smtp: c.smtp.trim(), smtpPort: +(c.smtpPort || 465) }) }
-    try { const a = localToken() ? await local<MailAnswer>('mail', q) : await store.mail!(q); setOkm(`Connexion réussie. ${a.note ?? ''}`) } catch (x) { setErr((x as Error).message) } finally { setTesting(false) }
+    try { const a = await local<MailAnswer>('mail', q); setOkm(`Connexion réussie. ${a.note ?? ''}`) } catch (x) { setErr((x as Error).message) } finally { setTesting(false) }
   }
   async function pair() {
     try { set(await sshPair(label.trim().replace(/[^\w.@-]+/g, '-') || 'yv-pro').then(k => ({ publicKey: k.publicKey, password: k.privateKey }))); toast('Nouvelle paire de clés créée') } catch { setErr('Ce navigateur ne sait pas créer de clé Ed25519. Mets-le à jour ou colle une clé existante.') }
   }
-  return <Modal wide guard icon={TYPES[t].icon} sub="Chiffré dans ton navigateur avant d’être enregistré" title={item ? 'Modifier l’accès' : 'Nouvel accès'} onClose={onClose}>{ask && <UnlockModal onClose={() => setAsk(false)} />}<form onSubmit={submit} noValidate autoComplete="off">
-    {!item && <div className="field"><div className="kinds">{(Object.keys(TYPES) as SecretType[]).map(k => { const I = TYPES[k].icon; return <button type="button" key={k} aria-pressed={k === t} onClick={() => setT(k)}><I size={22} aria-hidden />{TYPES[k].label}</button> })}</div></div>}
+  // Le service choisi a déjà un accès : on le montre au lieu d'en créer un deuxième
+  const name = fold(label.trim()), twin = item || name.length < 3 ? undefined : data.secrets.find(s => !s.id.startsWith('cx-mcp-') && typeOf(s) === t && (!s.projectId || !pid || s.projectId === pid) && ` ${fold(s.label)} `.includes(` ${name} `))
+  return <Modal wide guard icon={TYPES[t].icon} sub="Chiffré dans ton navigateur avant d’être enregistré" title={item ? 'Modifier l’accès' : 'Nouvel accès'} onClose={onClose}>{ask && <UnlockModal onClose={() => { setAsk(false); setTimeout(() => again.current?.(), 0) }} />}<form ref={box} onSubmit={submit} noValidate autoComplete="off">
+    {!item && !easy && <div className="field"><div className="kinds">{(Object.keys(TYPES) as SecretType[]).map(k => { const I = TYPES[k].icon; return <button type="button" key={k} aria-pressed={k === t} onClick={() => setT(k)}><I size={22} aria-hidden />{TYPES[k].label}</button> })}</div></div>}
+    {!item && !easy && (t === 'login' || t === 'api') && <div className="field"><span className="lab">Remplir avec un service</span><div className="chips svcline">{SERVICES.filter(x => x[1] === t).map(x => <button type="button" key={x[0]} className="chip" aria-pressed={c.url === x[2]} onClick={() => take(x)}><ServiceIcon host={hostOf(x[2])} icon={KeyRound} size={16} />{x[0]}</button>)}</div>{c.url && safeUrl(c.url) && SERVICES.some(x => x[2] === c.url) && <small><a href={c.url} target="_blank" rel="noopener noreferrer">Ouvrir la page de {label || 'ce service'}</a> pour {t === 'api' ? 'créer ou copier la clé' : 'vérifier l’accès'}.</small>}</div>}
+    {twin && <p className="ask0"><span><b>{twin.label}</b> est déjà dans ton coffre{twin.projectId ? '' : ', commune à tous tes projets'}. Inutile de la ranger une deuxième fois.</span><button type="button" className="btn ghost sm" onClick={() => { onClose(); setSecret(twin.id) }}>L’ouvrir</button></p>}
     {demo && <p className="warn">Démonstration : pas de vraie clé ici.</p>}
-    <div className="cols"><div className="field"><label htmlFor={id + 'l'}>Nom</label><input id={id + 'l'} autoFocus placeholder={TYPES[t].ex} value={label} onChange={e => setLabel(e.target.value)} /></div>
+    {easy ? <div className="field"><span className="lab">Projet</span><ProjectSelect value={pid} onChange={setPid} /></div> : <div className="cols"><div className="field"><label htmlFor={id + 'l'}>Nom</label><input id={id + 'l'} autoFocus placeholder={TYPES[t].ex} value={label} onChange={e => setLabel(e.target.value)} /></div>
       {item?.id.startsWith('sn-') ? <p className="quiet field">Projet, réseau et nom du compte se changent dans la page Réseaux sociaux.</p> : <div className="field"><span className="lab">Projet</span><ProjectSelect value={pid} onChange={setPid} /></div>}
-      {t === 'social' && <div className="field"><label htmlFor={id + 'n'}>Réseau</label><select id={id + 'n'} value={net} onChange={e => setNet(e.target.value)}>{Object.entries(NETS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>}
+      {t === 'social' && <div className="field"><label htmlFor={id + 'n'}>Réseau</label><Select id={id + 'n'} value={net} onChange={e => setNet(e.target.value)}>{Object.entries(NETS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</Select></div>}
       {pub && <div className="field"><label htmlFor={id + 'h'}>{t === 'mail' ? 'Adresse e-mail' : 'Nom du compte'}</label><input id={id + 'h'} type={t === 'mail' ? 'email' : 'text'} placeholder={t === 'mail' ? 'contact@monsite.fr' : '@moncompte'} value={handle} onChange={e => { setHandle(e.target.value); const d = e.target.value.split('@')[1]?.toLowerCase(), h = d && HOSTS.find(x => x[1].test(d)); if (t === 'mail' && h && !c.host) set({ host: h[2], port: '993', smtp: h[3], smtpPort: h[4] }) }} />{t === 'mail' && /@(outlook|hotmail|live|msn)\./i.test(handle) && <small className="err">Microsoft refuse maintenant les mots de passe en IMAP pour ces adresses. Ouvre-la dans Outlook, ou fais suivre ses mails vers une autre boîte.</small>}</div>}
       {t === 'mail' && <div className="field full"><span className="lab">Hébergeur de la boîte</span><div className="chips">{HOSTS.map(h => <button type="button" key={h[0]} className="chip" aria-pressed={c.host === h[2]} onClick={() => set({ host: h[2], port: '993', smtp: h[3], smtpPort: h[4] })}>{h[0]}</button>)}</div></div>}
-      <div className="field" hidden={pub}><label htmlFor={id + 'e'}>Environnement</label><select id={id + 'e'} value={env} onChange={e => setEnv(e.target.value)}><option value="">Tous</option>{Object.entries(ENVS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-      <div className="field"><label htmlFor={id + 'x'}>À renouveler le</label><input id={id + 'x'} type="date" value={expires} onChange={e => setExpires(e.target.value)} /></div></div>
+      <div className="field" hidden={pub}><label htmlFor={id + 'e'}>Environnement</label><Select id={id + 'e'} value={env} onChange={e => setEnv(e.target.value)}><option value="">Tous</option>{Object.entries(ENVS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></div>
+      <div className="field"><label htmlFor={id + 'x'}>À renouveler le</label><input id={id + 'x'} type="date" value={expires} onChange={e => setExpires(e.target.value)} />{late && <button type="button" className="link" onClick={() => setExpires(addDays(today(), 365))}>Repousser d’un an</button>}</div></div>}
     {t === 'ssh' && <div className="field"><button type="button" className="btn ghost" onClick={pair}><RefreshCw size={17} />Créer une nouvelle paire de clés</button><small>Fabriquée dans ton navigateur (Ed25519). Colle ensuite la clé publique sur le serveur ou dans GitHub.</small></div>}
     <div className="cols">{fields.map(f => { const x = id + f.key, props = { id: x, value: c[f.key] ?? '', onChange: (e: { target: { value: string } }) => set({ [f.key]: e.target.value }) }, open = !f.secret || show[f.key]
       return <div className={f.half ? 'field' : 'field full'} key={f.key}><label htmlFor={x}>{f.label}</label>
-        {f.select ? <select {...props}>{Object.entries(f.select).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> : <div className="with">{f.area ? <textarea {...props} rows={f.secret ? 4 : 2} spellCheck={false} className={f.key === 'note' ? '' : open ? 'pw' : 'pw veil'} /> : <input {...props} className={f.secret ? 'pw' : ''} type={open ? 'text' : 'password'} autoComplete={f.secret ? 'new-password' : 'off'} />}
+        {f.select ? <Select {...props}>{Object.entries(f.select).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select> : <div className="with">{f.area ? <textarea {...props} rows={f.secret ? 4 : 2} spellCheck={false} className={f.key === 'note' ? '' : open ? 'pw' : 'pw veil'} /> : <input {...props} className={f.secret ? 'pw' : ''} type={open ? 'text' : 'password'} autoComplete={f.secret ? 'new-password' : 'off'} />}
           {f.secret && <IconBtn icon={open ? EyeOff : Eye} label={(open ? 'Masquer ' : 'Afficher ') + f.label.toLowerCase()} onClick={() => setShow(s => ({ ...s, [f.key]: !open }))} />}{f.gen && <IconBtn icon={RefreshCw} label="Générer un mot de passe" onClick={() => { set({ [f.key]: generate() }); setShow(s => ({ ...s, [f.key]: true })) }} />}</div>}
-        {f.hint && <small>{f.hint}</small>}</div> })}</div>
-    <p className="quiet">Le nom, le type, le projet, l’environnement, la date et le compte public restent lisibles pour la recherche et les rappels. Tout le reste est chiffré.</p>
+        {f.gen && <Force v={c[f.key] ?? ''} />}{f.hint && <small>{f.hint}</small>}</div> })}</div>
+    {easy ? <button type="button" className="link morek" onClick={() => setFull(true)}>Clé API, SSH, base de données, note ou date de renouvellement</button> : <p className="quiet">Le nom, le type, le projet, l’environnement, la date et le compte public restent lisibles pour la recherche et les rappels. Tout le reste est chiffré.</p>}
     {err && <small className="err" role="alert">{err}</small>}
     {okm && <p className="okline" role="status">{okm}</p>}<footer>{t === 'mail' && <button type="button" className="btn ghost" disabled={testing || !c.host || !c.password} onClick={tryMail}>{testing ? 'Test…' : 'Tester la connexion'}</button>}<button type="button" className="btn ghost" onClick={onClose}>Annuler</button><button className="btn">{item ? 'Enregistrer' : 'Ajouter au coffre'}</button></footer>
   </form></Modal>
@@ -139,36 +123,65 @@ export function useClear(rows: Secret[]) {
   useEffect(() => { let on = true; if (!vault) { setM({}); return } Promise.all(rows.map(async s => [s.id, await unseal(vault, s).catch(() => null)] as const)).then(l => on && setM(Object.fromEntries(l))); return () => { on = false } }, [vault, sig])
   return vault ? m : {}
 }
-/** Points faibles du coffre, calculés dans le navigateur */
-export function weakSpots(rows: Secret[], clear: Record<string, Clear | null>, now: string) {
-  const out: string[] = [], seen = new Map<string, string[]>()
-  for (const s of rows) {
-    const c = clear[s.id], t = typeOf(s)
-    if (s.expires && s.expires < now) out.push(`${s.label} aurait dû être renouvelé`)
-    if (!c?.password) continue
-    if (['login', 'bdd', 'social'].includes(t) && c.password.length < 12) out.push(`${s.label} : mot de passe trop court`)
-    if (['login', 'bdd', 'social', 'mail'].includes(t)) seen.set(c.password, [...seen.get(c.password) ?? [], s.label])
-    if ((t === 'api' || t === 'ssh') && !s.expires && s.createdAt.slice(0, 10) < addDays(now, -365)) out.push(`${s.label} a plus d’un an`)
+const ORDER = { nom: 'Par nom', recent: 'Les plus récents', date: 'À renouveler d’abord', projet: 'Par projet' }
+const FIX: Record<Issue['kind'], string> = { vole: 'Changer', expire: 'Renouveler', court: 'Renforcer', repete: 'Changer', bientot: 'Renouveler', vieux: 'Renouveler' }
+/** Bilan de sécurité : une note, ce qui l'abaisse, et de quoi corriger tout de suite */
+function Health({ rows, clear, onEdit }: { rows: Secret[]; clear: Record<string, Clear | null>; onEdit(s: Secret): void }) {
+  const { demo, toast } = useApp(), [stolen, setStolen] = useState<Record<string, number>>({}), [seen, setSeen] = useState(0), [busy, setBusy] = useState(false), [all, setAll] = useState(false)
+  const { score, issues } = checkup(rows, clear, today(), stolen); if (score === null) return null
+  const byId = [...new Map(issues.map(x => [x.id, issues.filter(y => y.id === x.id)])).values()], shown = all ? byId : byId.slice(0, 4), tone = score >= 90 ? 'good' : score >= 60 ? 'mid' : 'bad'
+  async function leaks() {
+    if (demo) return toast('Ce contrôle marche dans ta version installée')
+    const l = rows.filter(s => ['login', 'social', 'bdd', 'mail'].includes(typeOf(s)) && clear[s.id]?.password); if (!l.length) return toast('Aucun mot de passe à contrôler')
+    setBusy(true); try { const got: Record<string, number> = {}; for (const s of l) { const n = await stolenCount(clear[s.id]!.password); if (n) got[s.id] = n } setStolen(got); setSeen(l.length); const k = Object.keys(got).length; toast(k ? `${k} mot${k > 1 ? 's' : ''} de passe à changer vite` : 'Aucun mot de passe trouvé dans les fuites connues', k > 0) } catch (e) { toast((e as Error).message, true) } finally { setBusy(false) }
   }
-  for (const l of seen.values()) if (l.length > 1) out.push(`Même mot de passe pour ${l.join(' et ')}`)
-  return out
+  return <section className="card vhealth"><div className={'ring ' + tone} style={{ '--v': score } as CSSProperties} role="img" aria-label={`Sécurité du coffre : ${score} sur 100`}><b>{score}</b><small>sur 100</small></div>
+    <div className="grow"><h2>{!issues.length ? 'Ton coffre est en bon état' : `${byId.length} accès à regarder`}</h2>{issues.length ? <ul className="mini">{shown.map(g => { const x = g[0], s = rows.find(r => r.id === x.id)!; return <li key={x.id}><TriangleAlert size={16} className={x.hard ? 'err' : 'warnc'} aria-hidden /><span className="grow">{s.label}<small>{g.map(y => y.text).join('. ')}</small></span><button className="btn ghost sm" aria-label={`${FIX[x.kind]} : ${s.label}`} onClick={() => onEdit(s)}>{FIX[x.kind]}</button></li> })}</ul> : <p className="quiet">Aucun mot de passe faible ou répété, aucune date dépassée.</p>}
+      <div className="btns">{byId.length > 4 && <button className="btn ghost sm" onClick={() => setAll(!all)}>{all ? 'Réduire' : `Voir les ${byId.length}`}</button>}<button className="btn ghost sm" disabled={busy} onClick={leaks}><ShieldCheck size={15} aria-hidden />{busy ? 'Recherche…' : 'Chercher dans les fuites connues'}</button>{seen > 0 && !busy && <small>{seen} contrôlé{seen > 1 ? 's' : ''}</small>}</div><small className="quiet">Tes mots de passe ne partent jamais. Seuls 5 signes de leur empreinte sont envoyés à Have I Been Pwned.</small></div></section>
 }
-export function SecretList({ projectId, audit, quiet }: { projectId?: string; audit?: boolean; quiet?: boolean }) {
-  const { data, vault } = useApp(), [add, setAdd] = useState(false), [ask, setAsk] = useState(false), [type, setType] = useState('all'), [q, setQ] = useState('')
-  const mine = data.secrets.filter(s => !projectId || s.projectId === projectId), here = (Object.keys(TYPES) as SecretType[]).filter(k => mine.some(s => typeOf(s) === k))
-  const cur = type !== 'all' && here.includes(type as SecretType) ? type : 'all', rows = mine.filter(s => (cur === 'all' || typeOf(s) === cur) && `${s.label} ${s.handle ?? ''} ${data.projects.find(p => p.id === s.projectId)?.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => a.label.localeCompare(b.label)), clear = useClear(mine), spots = vault && audit ? weakSpots(mine, clear, today()) : []
-  return <>{audit && vault && mine.length > 0 && <section className="card spots"><h2>{spots.length ? `${spots.length} point${spots.length > 1 ? 's' : ''} à corriger` : 'Rien à corriger'}</h2>{spots.length ? <ul className="mini">{spots.map(s => <li key={s}>{s}</li>)}</ul> : <p className="quiet">Aucun mot de passe court ou répété, aucune clé dépassée.</p>}</section>}
-    <div className="tools">{here.length > 1 ? <Segment label="Type d’accès" value={cur} onChange={setType} options={{ all: 'Tout', ...Object.fromEntries(here.map(k => [k, TYPES[k].many])) }} /> : <p className="lead">{vault ? '' : mine.length ? `${mine.length} accès, coffre verrouillé.` : 'Coffre verrouillé.'}</p>}
-      {vault ? <button className="btn" onClick={() => setAdd(true)}><Plus size={17} />Nouvel accès</button> : !quiet && <button className="btn" onClick={() => setAsk(true)}><Lock size={17} />Ouvrir le coffre</button>}</div>
-    {mine.length > 6 && <div className="field"><input type="search" aria-label="Filtrer les accès" placeholder="Filtrer par nom, compte ou projet" value={q} onChange={e => setQ(e.target.value)} /></div>}
-    {rows.length ? <ul className="rows">{rows.map(s => <Row key={s.id} s={s} c={clear[s.id]} hideTag={!!projectId} />)}</ul> : q ? <Empty>Aucun accès pour « {q} ».</Empty> : <Empty>Mots de passe, clés API, clés SSH, bases de données, fichiers .env : range-les ici, chiffrés.</Empty>}
-    {add && <SecretForm projectId={projectId} type={cur === 'all' ? undefined : cur as SecretType} onClose={() => setAdd(false)} />}{ask && <UnlockModal onClose={() => setAsk(false)} />}</>
+/** Reprend les mots de passe d'un navigateur ou d'un gestionnaire, chiffrés avant l'enregistrement */
+function ImportModal({ have, onClose }: { have: Clear[]; onClose(): void }) {
+  const { data, store, vault, toast, demo } = useApp(), [l, setL] = useState<Found[] | null>(null), [off, setOff] = useState<Set<number>>(new Set()), [err, setErr] = useState(''), [done, setDone] = useState(0), inp = useRef<HTMLInputElement>(null), keep = l?.filter((_, i) => !off.has(i)) ?? []
+  async function read(f?: File) { setErr(''); if (!f) return; if (f.size > 5_000_000) return setErr('Fichier trop lourd : 5 Mo au maximum'); try { const x = importRows(await f.text(), data.projects, have); if (!x.length) return setErr('Aucun mot de passe dans ce fichier'); setL(x); setOff(new Set(x.flatMap((y, i) => y.dup ? [i] : []))) } catch (e) { setErr((e as Error).message) } }
+  async function run() {
+    if (!vault) return setErr('Le coffre s’est refermé. Ouvre-le puis recommence.'); setErr(''); let n = 0; const at = new Date().toISOString()
+    try { for (const x of keep) { const id = newId(); await store.save('secrets', { id, type: 'login', label: x.label, projectId: x.projectId, ...await seal(vault, id, x.clear), createdAt: at }); setDone(++n) } toast(`${n} accès ajouté${n > 1 ? 's' : ''}. Efface maintenant le fichier CSV de ton ordinateur.`); onClose() }
+    catch { setErr(`Arrêté après ${n} accès sur ${keep.length}. Relance l’import : ceux déjà ajoutés seront reconnus.`); setDone(0) }
+  }
+  return <Modal wide guard icon={FileUp} title="Importer des mots de passe" sub="Chrome, Edge, Firefox, Safari, Bitwarden, 1Password, Dashlane, LastPass" onClose={onClose}><div className="body impbox">
+    {!l ? <><button type="button" className="dropzone" onClick={() => inp.current?.click()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); read(e.dataTransfer.files[0]) }}><FileUp size={26} aria-hidden /><b>Choisir le fichier CSV</b><small>ou le déposer ici. Il est lu dans ton navigateur, rien n’est envoyé.</small></button><input ref={inp} type="file" accept=".csv,text/csv" hidden onChange={e => { read(e.target.files?.[0]); e.target.value = '' }} />
+      <div><h3>Où trouver ce fichier</h3><dl className="plain where">{[['Chrome', 'Paramètres, Gestionnaire de mots de passe, Paramètres, Exporter'], ['Edge', 'Paramètres, Mots de passe, menu à trois points, Exporter'], ['Firefox', 'Mots de passe, menu à trois points, Exporter les mots de passe'], ['Bitwarden', 'Outils, Exporter le coffre, format .csv']].map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl></div>{demo && <p className="warn">Démonstration : pas de vrais mots de passe ici.</p>}</>
+      : <><div className="tools"><p className="lead">{l.length} trouvé{l.length > 1 ? 's' : ''}{l.some(x => x.dup) && `, ${l.filter(x => x.dup).length} déjà dans le coffre`}</p><button type="button" className="link" onClick={() => setOff(off.size ? new Set() : new Set(l.map((_, i) => i)))}>{off.size ? 'Tout cocher' : 'Tout décocher'}</button></div><ul className="mini implist">{l.map((x, i) => <li key={i}><label className="grow implab"><input type="checkbox" checked={!off.has(i)} onChange={() => setOff(o => { const n = new Set(o); n.has(i) ? n.delete(i) : n.add(i); return n })} /><ServiceIcon host={hostOf(x.clear.url) || undefined} icon={UserRound} size={20} /><span className="grow">{x.label}<small>{x.clear.login || 'sans identifiant'}{x.dup && ', déjà dans le coffre'}</small></span></label>{x.projectId && <Tag id={x.projectId} />}</li>)}</ul></>}
+    {err && <p className="err" role="alert">{err}</p>}<footer><button type="button" className="btn ghost" onClick={onClose}>Annuler</button>{l && <button type="button" className="btn" disabled={!keep.length || done > 0} onClick={run}>{done ? `Chiffrement ${done} sur ${keep.length}` : `Ajouter ${keep.length} accès`}</button>}</footer></div></Modal>
+}
+/** Dans le projet : se connecter, puis coller le mot de passe, sans ouvrir le coffre à côté */
+export function AccessCard({ p, onOpen }: { p: Project; onOpen(): void }) {
+  const { data, vault, setSecret } = useApp(), copy = useCopy(), rank = (s: Secret) => ['login', 'supabase', 'social', 'mail'].indexOf(typeOf(s)) + 1 || 9, all = data.secrets.filter(s => s.projectId === p.id && !s.id.startsWith('cx-') || !s.projectId && !s.id.startsWith('cx-mcp-')).sort((a, b) => +!a.projectId - +!b.projectId || rank(a) - rank(b) || a.label.localeCompare(b.label)), l = all.slice(0, 5), clear = useClear(l), [ask, setAsk] = useState(false), [add, setAdd] = useState(false), [next, setNext] = useState('')
+  return <section className="card s4 access"><header><h2><button onClick={onOpen}>Accès</button></h2><button className="link" onClick={() => setAdd(true)}>Ajouter</button></header>
+    {l.length ? <ul className="mini">{l.map(s => { const c = clear[s.id], url = c ? safeUrl(c.url) ?? profileUrl(s) : undefined, I = TYPES[typeOf(s)].icon; return <li key={s.id}><span className="sicon"><ServiceIcon host={s.net ? new URL(NETS[s.net][1]).hostname : hostOf(c?.url) || undefined} icon={I} size={18} /></span><button className="grow" onClick={() => setSecret(s.id)}>{s.label}<small>{c?.login || s.handle || TYPES[typeOf(s)].label}{!s.projectId && ', commun'}</small></button>{c && (next === s.id || !url ? c.password && <button className={next === s.id ? 'btn sm' : 'btn ghost sm'} onClick={() => { copy(c.password, 'Mot de passe', true); setNext('') }}><Copy size={14} aria-hidden />{next === s.id ? 'Mot de passe' : 'Copier'}</button> : <a className="btn ghost sm" href={url} target="_blank" rel="noopener noreferrer" title="Ouvre la page et copie l’identifiant" onClick={() => { if (c.login) copy(c.login, 'Identifiant'); if (c.password) setNext(s.id) }}><LogIn size={14} aria-hidden />Ouvrir</a>)}</li> })}</ul> : <p className="quiet">Range ici l’administration du site, l’hébergeur, la banque : une adresse, un identifiant, un mot de passe. Tout est chiffré.</p>}
+    {!l.length ? <button className="btn" onClick={() => setAdd(true)}><Plus size={16} />Ajouter un accès</button> : !vault ? <button className="btn" onClick={() => setAsk(true)}><Lock size={16} />Ouvrir le coffre</button> : all.length > 5 && <button className="link" onClick={onOpen}>Voir les {all.length}</button>}
+    {ask && <UnlockModal onClose={() => setAsk(false)} />}{add && <SecretForm projectId={p.id} onClose={() => setAdd(false)} />}</section>
+}
+export function SecretList({ projectId, audit, quiet, imp: imp0, onImp }: { projectId?: string; audit?: boolean; quiet?: boolean; /** importation ouverte depuis le menu de la page */ imp?: boolean; onImp?(v: boolean): void }) {
+  const { data, vault, project } = useApp(), [add, setAdd] = useState<Start | null>(null), [imp1, setImp1] = useState(false), imp = imp0 || imp1, setImp = (v: boolean) => { setImp1(v); onImp?.(v) }, [ask, setAsk] = useState(false), [edit, setEdit] = useState<Secret | null>(null), [type, setType] = useState('all'), [env, setEnv] = useState(''), [order, setOrder] = useState('nom'), [box, setBox] = useState<string | null>(null), fl = useFilter('Chercher un accès')
+  const mine = data.secrets.filter(s => !s.id.startsWith('cx-mcp-') && (!projectId || s.projectId === projectId)), common = projectId ? data.secrets.filter(s => !s.projectId && !s.id.startsWith('cx-mcp-')).sort((a, b) => a.label.localeCompare(b.label)) : [], cclear = useClear(common), here = (Object.keys(TYPES) as SecretType[]).filter(k => mine.some(s => typeOf(s) === k)), envs = Object.keys(ENVS).filter(k => mine.some(s => s.env === k))
+  const cur = type !== 'all' && here.includes(type as SecretType) ? type : 'all', name = (s: Secret) => project(s.projectId ?? '')?.name ?? 'zzz', rows = mine.filter(s => (cur === 'all' || typeOf(s) === cur) && (!env || s.env === env) && fl.test(s.projectId, s.label, s.handle, project(s.projectId ?? '')?.name, TYPES[typeOf(s)].label, s.net && NETS[s.net]?.[0])).sort((a, b) => (order === 'recent' ? b.createdAt.localeCompare(a.createdAt) : order === 'date' ? (a.expires ?? '9').localeCompare(b.expires ?? '9') : order === 'projet' ? name(a).localeCompare(name(b)) : 0) || a.label.localeCompare(b.label)), clear = useClear(mine), [cut, more] = useMore(rows, 40, cur + env + order), ready = vault && Object.keys(clear).length >= mine.length
+  return <>{audit && ready && mine.length > 0 && <Health rows={mine} clear={clear} onEdit={setEdit} />}
+    <div className="tools">{here.length > 1 ? <Segment label="Type d’accès" value={cur} onChange={setType} options={{ all: `Tout ${mine.length}`, ...Object.fromEntries(here.map(k => [k, TYPES[k].many])) }} /> : <p className="lead">{vault ? mine.length ? `${mine.length} accès` : 'Ton coffre est vide pour l’instant.' : mine.length ? `${mine.length} accès, coffre verrouillé.` : 'Coffre verrouillé.'}</p>}
+      {vault ? <span className="btns">{!onImp && <button className="btn ghost" onClick={() => setImp(true)}><FileUp size={16} />Importer</button>}<button className="btn ghost" onClick={() => setBox('')}><Mail size={16} aria-hidden />Boîte mail</button><button className="btn" onClick={() => setAdd({ type: cur === 'all' ? undefined : cur as SecretType })}><Plus size={17} />Nouvel accès</button></span> : !quiet && <button className="btn" onClick={() => setAsk(true)}><Lock size={17} />Ouvrir le coffre</button>}</div>
+    {mine.length > 1 && <div className="tools vfilter">{fl.node}{envs.length > 0 && <Select className="slim" aria-label="Environnement" value={env} onChange={e => setEnv(e.target.value)}><option value="">Tous les environnements</option>{envs.map(k => <option key={k} value={k}>{ENVS[k]}</option>)}</Select>}<Select className="slim" aria-label="Trier" value={order} onChange={e => setOrder(e.target.value)}>{Object.entries(ORDER).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></div>}
+    {rows.length ? <><ul className="rows">{cut.map(s => <Row key={s.id} s={s} c={clear[s.id]} hideTag={!!projectId} />)}</ul>{more}</> : mine.length ? <Empty action={<button className="btn ghost" onClick={() => { fl.clear(); setType('all'); setEnv('') }}>Tout afficher</button>}>Aucun accès ne correspond.</Empty>
+      : vault ? <div className="vstart2"><section className="card"><h2>Par où commencer ?</h2><ul className="mini starts"><li><button className="grow" onClick={() => setBox('')}><span className="sicon"><Mail size={18} aria-hidden /></span><span><b>Une boîte mail</b><small>Adresse et mot de passe : réglages trouvés et testés, puis visible dans Mail</small></span></button></li><li><button className="grow" onClick={() => setImp(true)}><span className="sicon"><FileUp size={18} aria-hidden /></span><span><b>Reprendre mes mots de passe</b><small>Depuis Chrome, Edge, Bitwarden ou un autre gestionnaire</small></span></button></li><li><button className="grow" onClick={() => setAdd({ type: 'login' })}><span className="sicon"><UserRound size={18} aria-hidden /></span><span><b>Un identifiant et un mot de passe</b><small>Hébergeur, banque, administration d’un site</small></span></button></li><li><button className="grow" onClick={() => setAdd({ type: 'api' })}><span className="sicon"><KeyRound size={18} aria-hidden /></span><span><b>Une clé, une base ou un serveur</b><small>API, SSH, base de données, fichier .env</small></span></button></li></ul></section>
+        <section className="card"><h2>Ou choisis un service</h2><p className="quiet">Le nom et la page de connexion sont déjà remplis.</p>{(['login', 'api'] as const).map(k => <div key={k}><h3 className="lab">{TYPES[k].many}</h3><div className="brandgrid">{SERVICES.filter(x => x[1] === k).map(x => <button key={x[0]} onClick={() => setAdd({ type: x[1], svc: x })}><ServiceIcon host={hostOf(x[2])} icon={KeyRound} size={20} />{x[0]}</button>)}</div></div>)}</section></div>
+      : <Empty>Mots de passe, clés API, clés SSH, bases de données, fichiers .env : range-les ici, chiffrés.</Empty>}
+    {common.length > 0 && vault && <section className="commons"><h3>Communs à tous tes projets<span>{common.length}</span></h3><p className="quiet">Utilisables ici aussi. Pour en réserver un à ce projet, modifie-le et choisis le projet.</p><ul className="rows">{common.map(s => <Row key={s.id} s={s} c={cclear[s.id]} hideTag />)}</ul></section>}
+    {box !== null && <Suspense fallback={null}><MailConnect start={box} projectId={projectId} onClose={() => setBox(null)} /></Suspense>}{add && <SecretForm projectId={projectId} type={add.type} svc={add.svc} onClose={() => setAdd(null)} />}{edit && <SecretForm item={edit} clear={clear[edit.id] ?? undefined} onClose={() => setEdit(null)} />}{imp && <ImportModal have={Object.values(clear).filter(x => !!x) as Clear[]} onClose={() => setImp(false)} />}{ask && <UnlockModal onClose={() => setAsk(false)} />}</>
 }
 /** Un seul accès, ouvert depuis la recherche */
 export function SecretModal({ id, onClose }: { id: string; onClose(): void }) {
   const { data, vault } = useApp(), s = data.secrets.find(x => x.id === id), clear = useClear(s ? [s] : [])
   if (!s) return null
-  return <Modal wide title={s.label} onClose={onClose}>{vault ? <ul className="solo"><Row s={s} c={clear[s.id]} /></ul> : <Unlock bare />}</Modal>
+  return <Modal icon={KeyRound} wide title={s.label} onClose={onClose}>{vault ? <ul className="solo"><Row s={s} c={clear[s.id]} /></ul> : <Unlock bare />}</Modal>
 }
 function ChangeMaster({ onClose }: { onClose(): void }) {
   const { data, store, setVault, toast } = useApp(), { meta } = useVaultGate(), id = useId()
@@ -190,12 +203,13 @@ function ChangeMaster({ onClose }: { onClose(): void }) {
       toast('Mot de passe maître changé'); onClose()
     } catch (x) { setErr(x instanceof DOMException ? 'Un accès est illisible : rien n’a été changé. Supprime-le puis recommence.' : (x as Error).message) } finally { setBusy(false) }
   }
-  return <Modal guard title="Changer le mot de passe maître" onClose={onClose}><form onSubmit={submit} noValidate>{['Actuel', 'Nouveau', 'Nouveau, encore une fois'].map((l, i) => <div className="field" key={l}><label htmlFor={id + i}>{l}</label><input id={id + i} type="password" autoComplete={i ? 'new-password' : 'current-password'} value={v[i]} onChange={e => setV(o => o.map((x, j) => j === i ? e.target.value : x))} /></div>)}<div className="field"><label className="switch"><input type="checkbox" role="switch" checked={full} onChange={e => setFull(e.target.checked)} />Quelqu’un connaît peut-être l’ancien</label><small>Rechiffre tous les accès avec une nouvelle clé. Pense aussi à changer les mots de passe eux-mêmes chez les fournisseurs.</small></div>{err && <small className="err" role="alert">{err}</small>}<footer><button type="button" className="btn ghost" onClick={onClose}>Annuler</button><button className="btn" disabled={busy}>{busy ? 'Chiffrement…' : 'Changer'}</button></footer></form></Modal>
+  return <Modal icon={Lock} guard title="Changer le mot de passe maître" onClose={onClose}><form onSubmit={submit} noValidate>{['Actuel', 'Nouveau', 'Nouveau, encore une fois'].map((l, i) => <div className="field" key={l}><label htmlFor={id + i}>{l}</label><input id={id + i} type="password" autoComplete={i ? 'new-password' : 'current-password'} value={v[i]} onChange={e => setV(o => o.map((x, j) => j === i ? e.target.value : x))} /></div>)}<div className="field"><label className="switch"><input type="checkbox" role="switch" checked={full} onChange={e => setFull(e.target.checked)} />Quelqu’un connaît peut-être l’ancien</label><small>Rechiffre tous les accès avec une nouvelle clé. Pense aussi à changer les mots de passe eux-mêmes chez les fournisseurs.</small></div>{err && <small className="err" role="alert">{err}</small>}<footer><button type="button" className="btn ghost" onClick={onClose}>Annuler</button><button className="btn" disabled={busy}>{busy ? 'Chiffrement…' : 'Changer'}</button></footer></form></Modal>
 }
 export function VaultPage() {
-  const { data, vault, setVault, go } = useApp(), { meta } = useVaultGate(), [chg, setChg] = useState(false), n = (k: SecretType) => data.secrets.filter(s => typeOf(s) === k).length, soon = data.secrets.filter(s => s.expires && s.expires <= addDays(today(), 30))
-  return <><header className="page"><div><h1>Accès et clés</h1><p className="lead">{vault ? 'Coffre ouvert. Il se referme après 5 minutes sans activité.' : 'Coffre verrouillé.'}</p></div>{vault && <div className="btns"><button className="btn ghost" onClick={() => go('reglages/sauvegarde')}>Sauvegarder</button><button className="btn ghost" onClick={() => setChg(true)}>Changer le mot de passe maître</button><button className="btn" onClick={() => setVault(null)}><Lock size={16} />Verrouiller</button></div>}</header>
-    {!vault ? <div className="vaultgate"><section className="card gatecard"><Unlock /></section><section className="card"><header><h2>{data.secrets.length ? 'Dans ton coffre' : 'Ce que tu peux y ranger'}</h2></header><ul className="vtypes">{(Object.keys(TYPES) as SecretType[]).map(k => { const I = TYPES[k].icon; return <li key={k}><span className="sicon"><I size={18} aria-hidden /></span><span className="grow"><b>{TYPES[k].many}</b><small>{TYPES[k].ex}</small></span>{n(k) > 0 && <span className="pill">{n(k)}</span>}</li> })}</ul>{soon.length > 0 && <p className="miss"><b>À renouveler</b>{soon.map(s => s.label).join(', ')}</p>}<p className="quiet end">Tout est chiffré ici, dans ton navigateur, avant l’envoi. Firebase, YAK et tes agents ne voient jamais tes mots de passe.</p></section></div>
-      : <><section className="card figures gapb"><div><span>Accès</span><b>{data.secrets.length}</b></div><div><span>Projets couverts</span><b>{new Set(data.secrets.map(s => s.projectId).filter(Boolean)).size} sur {data.projects.length}</b></div><div><span>À renouveler sous 30 jours</span><b className={soon.length ? 'err' : ''}>{soon.length}</b></div></section><SecretList audit /></>}
-    {!vault && meta && data.secrets.length > 0 && <div className="gapt"><SecretList quiet /></div>}{chg && <ChangeMaster onClose={() => setChg(false)} />}</>
+  const { data, vault, setVault, go } = useApp(), stored = data.secrets.filter(s => !s.id.startsWith('cx-mcp-')).length, { meta } = useVaultGate(), [chg, setChg] = useState(false), [imp, setImp] = useState(false), [holdOn, setHoldOn] = useState(false), [keep, setKeep] = useState(lockAfter), hold = (v: string) => { setKeep(v); try { localStorage.setItem('yak-verrou', v) } catch { /* choix gardé pour cette visite */ } }, n = (k: SecretType) => data.secrets.filter(s => typeOf(s) === k && !s.id.startsWith('cx-mcp-')).length, soon = data.secrets.filter(s => s.expires && s.expires <= addDays(today(), 30))
+  return <><header className="page"><div><h1>Accès et clés</h1><p className="lead">{vault ? `Coffre ouvert, ${stored} accès chiffré${stored > 1 ? 's' : ''}.` : 'Mots de passe et clés de tous tes projets, chiffrés sur ton appareil.'}</p></div>{vault && <div className="btns"><button className="btn ghost" onClick={() => { lockRing(); setVault(null) }}><Lock size={16} aria-hidden />Verrouiller</button><Menu name="du coffre" acts={[{ label: 'Importer des mots de passe', run: () => setImp(true) }, { label: 'Changer le mot de passe maître', run: () => setChg(true) }, { label: 'Fermeture automatique', run: () => setHoldOn(true) }, { label: 'Sauvegarder YAK', run: () => go('reglages/sauvegarde') }]} /></div>}</header>
+    {!vault ? <div className="vaultgate"><section className="card gatecard"><Unlock /></section><section className="card"><header><h2>{data.secrets.length ? 'Dans ton coffre' : 'Ce que tu peux y ranger'}</h2></header><ul className="vtypes">{(Object.keys(TYPES) as SecretType[]).map(k => { const I = TYPES[k].icon; return <li key={k}><span className="sicon"><I size={18} aria-hidden /></span><span className="grow"><b>{TYPES[k].many}</b><small>{TYPES[k].ex}</small></span>{n(k) > 0 && <span className="pill">{n(k)}</span>}</li> })}</ul>{soon.length > 0 && <p className="miss"><b>À renouveler</b>{soon.map(s => s.label).join(', ')}</p>}<p className="quiet end">Tout est chiffré ici, dans ton navigateur, avant l’envoi. Ta base, YAK et tes agents ne voient jamais tes mots de passe.</p></section></div>
+      : <SecretList audit imp={imp} onImp={setImp} />}
+    {vault && <p className="quiet vlinks">Pour brancher un service au lieu de ranger sa clé : <button className="link" onClick={() => go('connexions')}>Connexions</button></p>}
+    {!vault && meta && data.secrets.length > 0 && <div className="gapt"><SecretList quiet /></div>}{chg && <ChangeMaster onClose={() => setChg(false)} />}{holdOn && <Modal icon={Lock} title="Fermeture automatique" sub="Le coffre se referme quand tu ne touches plus à YAK" onClose={() => setHoldOn(false)}><div className="body"><div className="picks" role="group" aria-label="Fermer après">{Object.entries(LOCKS).map(([k, l]) => <button type="button" key={k} aria-pressed={keep === k} onClick={() => hold(k)}>{l}{keep === k && <Check size={17} aria-hidden />}</button>)}</div><footer><button className="btn" onClick={() => setHoldOn(false)}>Terminé</button></footer></div></Modal>}</>
 }

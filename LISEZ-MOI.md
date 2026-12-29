@@ -4,6 +4,8 @@ Ton poste de pilotage privé : un Dashboard d'alertes, des agents et un dossier 
 
 **Logo :** le tien est en place partout (chargement, menu, onglet, téléphone, veille). Pour le changer : `src/logo.webp`, `src/tete.webp`, `public/logo.webp`, `public/favicon.ico` et les images `favicon-*`, `icone-*`, `apple-touch-icon` de `public`.
 
+**Démarrer sur Windows :** double-clique sur `lancer-yak.cmd`. Sans réglage Supabase, YAK s'ouvre en **mode réel sans compte** : tes données restent dans le navigateur de cet ordinateur. Fais une sauvegarde de temps en temps (Réglages > Sauvegarde). Pour voir la démonstration avec des exemples : `npm run demo`.
+
 ## 1. Installer avec Supabase (plusieurs utilisateurs)
 
 C'est la version à choisir pour inviter du monde et partager des dossiers. Il faut [Node.js](https://nodejs.org) 22 ou plus récent.
@@ -19,8 +21,11 @@ npm run configurer:supabase
 
 Il demande l'adresse du projet, la clé **publishable** (ou « anon ») et ton e-mail. **Ne donne jamais la clé secrète** (`sb_secret_…` ou `service_role`) : le script la refuse.
 
-4. Ouvre `supabase/a-lancer.sql`, copie tout, colle-le dans **SQL Editor**, puis **Run**.
-5. `npm run dev`, puis crée ton compte avec ton e-mail et confirme-le. Tu es **superadmin**.
+4. Ouvre `supabase/a-lancer.sql`, copie tout, colle-le dans **SQL Editor**, puis **Run**. Le tableau affiché à la fin doit dire « OK ».
+5. **Authentication > Users > Add user > Create new user** : ton e-mail, ton mot de passe, **Auto Confirm User** coché. C'est ton identifiant YAK, et tu es **superadmin**. Lance `npm run dev` et connecte-toi. N'écris jamais de mot de passe dans un fichier SQL.
+
+Tu avais commencé en mode réel sans compte ? Télécharge une sauvegarde avant, puis restaure-la dans ton compte.
+
 6. Mise en ligne : `npm run build`, puis envoie le dossier `dist` chez Netlify, ou relie le dépôt à Vercel (commande `npm run build`, dossier `dist`, avec les variables de `.env.local`).
 7. **Authentication > URL Configuration** : mets l'adresse de ton site dans **Site URL** et **Redirect URLs**.
 8. **Authentication > Emails > SMTP Settings** : relie ton propre serveur d'envoi. Celui de Supabase est limité à quelques messages par heure, et ne sert qu'aux essais.
@@ -42,31 +47,7 @@ Lance ensuite `supabase/surveillance.sql` dans SQL Editor, après avoir remplac�
 
 **Google Drive et Analytics** : dans Google Cloud, crée un identifiant OAuth de type « Application Web » avec l'adresse de ton site, puis écris-le dans `.env.local` : `VITE_GOOGLE_CLIENT_ID=…`.
 
-**Pas encore avec Supabase :** les mails au téléphone (sur ordinateur, le lanceur local suffit) et le travail hors ligne.
-
-**Venir de Firebase :** Réglages > Sauvegarde > Télécharger dans l'ancien YAK, puis Restaurer dans le nouveau.
-
-## 1 bis. Installer avec Firebase (un seul utilisateur)
-
-Dans la **console Firebase**, sur un projet réservé à YAK :
-1. **Authentication > Mode de connexion** : active **Google**, puis **Adresse e-mail/Mot de passe** avec l'option **Lien envoyé par e-mail**.
-2. **Firestore Database** : crée la base en **mode production**, en Europe. La région ne se change plus ensuite.
-3. **Paramètres du projet > Tes applications** : ajoute une application **Web** et copie le bloc `firebaseConfig`.
-
-Dans le dossier du projet :
-
-```
-npm install
-npm run configurer
-npx firebase login
-npm run deploy
-```
-
-Le site est sur `https://TON-PROJET.web.app`. La mise en ligne remplace les règles et le site du projet Firebase choisi. Fais-la avant la première utilisation : c'est elle qui envoie les règles de sécurité.
-
-**Contrôle à faire avant d'y ranger tes accès :** connecte-toi avec un autre compte Google et vérifie qu'il est refusé.
-
-**Mise à jour depuis YV PRO ou d’une version précédente :** YAK en est la suite, avec les mêmes données. Remplace les fichiers en gardant `.env.local` et `.firebaserc`, puis `npm install`, `npm run configurer`, `npm run deploy`. Tes données restent. Relance aussi le lanceur local, et refais `npm run deploy:mail` et `npm run deploy:surveillance` si tu les utilises. `npm run configurer` remet les options `VITE_FICHIERS` et `VITE_MAIL` à 0 : remets-les à 1 si tu les utilisais.
+**Pas encore avec Supabase :** les mails au téléphone (sur ordinateur, le lanceur local suffit).
 
 ## 2. Te connecter avec un mot de passe
 
@@ -79,7 +60,7 @@ Ce mot de passe ouvre YAK. Le **mot de passe maître** ouvre le coffre : choisis
 | Service | Où | Ce qu'il faut |
 |---|---|---|
 | GitHub | Réglages > Connexions | Un jeton en lecture seule, déjà préparé par le lien affiché |
-| Stripe | Projet > Ventes | Une clé limitée `rk_…` : « Lecture » sur Charges, Disputes, Balance et Subscriptions |
+| Stripe | Projet > Ventes | Une clé limitée `rk_…` : « Lecture » sur Charges, Checkout Sessions, Invoices, Balance, Balance transactions, Disputes et Subscriptions |
 | Supabase | Projet > Modifier | L'adresse du projet et la clé publique. Clé secrète et mots de passe : dans Accès et clés |
 | Google Drive, Analytics, Search Console | Réglages > Connexions, ou page Google Drive | Lecture seule. Dans Google Cloud, sur le même projet : active **Google Drive API**, **Google Analytics Admin API**, **Google Analytics Data API** et **Google Search Console API**, puis ajoute ton adresse aux utilisateurs de test de l'écran de consentement |
 | Netlify, Vercel | Réglages > Connexions | Un jeton. Le lanceur local doit tourner, car ton navigateur ne peut pas appeler ces services seul |
@@ -91,24 +72,16 @@ Les chiffres se mettent à jour quand tu ouvres une page ou cliques sur « Actua
 
 ## 4. Lancer tes projets locaux
 
-1. Sur ton ordinateur, ouvre `lanceur/demarrer.cmd` (ou `npm run lanceur`) et laisse la fenêtre ouverte.
-2. Colle le code affiché dans **Réglages > Lanceur local**.
+1. Ouvre YAK avec `lancer-yak.cmd` : le lanceur démarre avec lui et se relie tout seul.
+2. Pour l'utiliser depuis YAK en ligne, ajoute l'adresse du site comme ci-dessous, relance, puis colle le code affiché dans **Réglages > Lanceur local**.
 3. Dans un projet, **Modifier > Hébergeur, domaine et technique > Dossier du code**, par exemple `C:\Sites\monprojet`.
 4. Page **Code** : « Lancer le projet ».
 
 Chrome et Edge demandent l'accès au réseau local : accepte. Safari peut bloquer cette liaison. Le lanceur n'écoute que ton ordinateur, exige le code, et ne démarre que les scripts du `package.json`. Avec ton propre nom de domaine, ajoute-le dans `.yvpro-lanceur.json` de ton dossier utilisateur : `"origins": ["https://mondomaine.fr"]`.
 
-## 5. Options avec l'offre Blaze (carte bancaire)
-
-Règle d'abord une alerte de budget dans Google Cloud.
-
-- **Surveillance toutes les 30 minutes** (panne, page, lenteur, certificat, domaine) : `npm run deploy:surveillance`. Pour être prévenu au téléphone, ajoute `ALERT_URL=https://ntfy.sh/TON-SUJET-SECRET` dans `functions/.env` avant
-- **Mail partout, même au téléphone** : `VITE_MAIL=1` dans `.env.local`, puis `npm run deploy:mail`
-- **Envoi de fichiers** : active Storage, mets `VITE_FICHIERS=1`, puis `npm run deploy:fichiers`
-
 ## 6. Mail et agents
 
-**Mail.** Range l'adresse et le mot de passe de la boîte dans Accès et clés (type Boîte mail). Dans **Réglages > Mail**, choisis la passerelle : le lanceur local (gratuit, sur ton ordinateur) ou ta fonction Firebase (partie 5). Gmail, Yahoo et iCloud demandent un mot de passe d'application. Microsoft (Outlook, Hotmail) n'accepte plus ce type de connexion. La passerelle n'enregistre pas ton mot de passe.
+**Mail.** Range l'adresse et le mot de passe de la boîte dans Accès et clés (type Boîte mail). Dans **Réglages > Mail**, choisis la passerelle : le lanceur local (gratuit, sur ton ordinateur). Gmail, Yahoo et iCloud demandent un mot de passe d'application. Microsoft (Outlook, Hotmail) n'accepte plus ce type de connexion. La passerelle n'enregistre pas ton mot de passe.
 
 **Tri des mails.** YAK range chaque mail dans « À traiter », « À lire » ou « Moins important » d'après l'expéditeur, l'objet et tes contacts, sans rien envoyer ailleurs. Il se trompe parfois : le menu en haut du message fixe un expéditeur pour toujours. « Affiner avec l'IA » envoie seulement expéditeur, objet et date. « Rédiger avec l'IA » envoie le texte du mail et les fiches du projet à l'IA que tu as reliée. Rien ne part sans ton clic sur Envoyer.
 
@@ -138,7 +111,7 @@ Règle d'abord une alerte de budget dans Google Cloud.
 
 ## 8. Sécurité
 
-- Le coffre est chiffré dans ton navigateur (AES-256). Firebase voit seulement le nom, le type, le projet, l'environnement, la date de renouvellement et le compte public (pseudo ou adresse).
+- Le coffre est chiffré dans ton navigateur (AES-256). La base voit seulement le nom, le type, le projet, l'environnement, la date de renouvellement et le compte public (pseudo ou adresse).
 - La création du coffre demande Internet : un appareil hors ligne ne peut donc pas écraser un coffre existant.
 - « Se déconnecter » efface la copie locale des données sur l'appareil.
 - Mot de passe maître connu de quelqu'un ? Change-le en cochant « Quelqu'un connaît peut-être l'ancien » : tout est rechiffré avec une nouvelle clé.
@@ -153,10 +126,8 @@ Règle d'abord une alerte de budget dans Google Cloud.
 | Commande | Effet |
 |---|---|
 | `npm run dev` | YAK sur ton ordinateur |
-| `npm run demo` | Démonstration, sans Firebase |
-| `npm run lanceur` | Lanceur de projets locaux |
+| `npm run demo` | Démonstration |
 | `npm test` | Tests |
-| `npm run deploy` | Mise en ligne (Firebase) |
 | `npm run configurer:supabase` | Relie YAK à Supabase |
 | `npm run deploy:surveillance:supabase` | Surveillance jour et nuit (Supabase) |
 
@@ -201,3 +172,39 @@ Règle d'abord une alerte de budget dans Google Cloud.
 - **Champs en plus** : entreprise, SIREN et adresse d'un contact, numéro de marché d'un chantier, poste d'une dépense.
 
 Si tu avais déjà lancé `supabase/schema.sql`, relance-le : il ne supprime rien.
+
+## Nouveau dans la V11
+
+- **Calendrier** : vues Mois, Semaine, Liste et Par projet. Bouton « Excel et CSV » : fichier type, export, et import avec aperçu qui met à jour sans doublon.
+- **Argent** : « Nouveau mouvement » a trois entrées : à la main, depuis Stripe, Excel et CSV (relevé de banque compris).
+- **Stripe** : plusieurs comptes, vrais intitulés de vente, client, facture, TVA, frais et remboursements. Report automatique par produit ou par mois. Les droits de lecture à donner à la clé ont changé : ajoute Checkout Sessions, Invoices et Balance transactions.
+- **Connexion** : nouvelle page avec le logo, mot de passe visible à la demande, code à 6 chiffres envoyé tout seul.
+- **Mode réel sans compte** sur ton ordinateur, sans fausses données.
+- **Fenêtres** : nouveaux sélecteurs avec recherche et clavier, dates rapides, champs qui proposent.
+- **SQL Supabase** : refuse de partir sans ton adresse, et affiche une vérification à la fin.
+
+## Nouveau dans la V12
+- Compte vide : la vraie version n'affiche que ta base. Au premier passage, crée tes 5 projets d'un clic ou reprends ce que tu avais saisi sans compte (aussi dans Réglages, Sauvegarde).
+- Contacts : fiche complète avec historique, montants dus, favoris, doublons à réunir, import et export Excel, CSV et téléphone (.vcf).
+- Intelligence IA (menu Outils) : DeepSeek, Mistral, OpenAI, Gemini, Groq, OpenRouter, Ollama, LM Studio ou ton serveur, et une IA au choix pour chaque agent.
+- Agents : suggestions, création de tâches, rendez-vous et contacts, mise à jour des fiches après ton accord.
+- Mail : alertes, tri par rayon, filtre par projet, rédacteur qui lit l'historique de la conversation. Rien ne part sans toi.
+- Google Drive, Documents et fichiers de projet reliés entre eux.
+- Devis : lecture d'une photo ou d'un PDF sur ton ordinateur, sans rien envoyer.
+- Sociétés : colle un lien Pappers ou societe.com.
+- Code : vrais commits et leur détail, langages, tests, fichiers du dépôt, dépôt retrouvé depuis le dossier du PC.
+- Fil d'Ariane sur toutes les pages, onglets de projet regroupés, lanceur démarré tout seul.
+- 12.0.1 : plus d'écran noir après la connexion ; YAK ouvre toujours la vraie version quand la base est reliée ; une ancienne fenêtre oubliée est fermée au lancement.
+- 12.4 : chat YAK sur toutes les pages (Ctrl J) qui agit, annule, lit une page web, fait des relevés et des fichiers Excel, Word et CSV ; page Connexions avec un guide par service ; DeepSeek avec solde, prix et dépense réels ; sociétés et dossiers créés depuis un SIREN, un nom ou un lien, avec dirigeants, chiffres et annonces légales ; 14 thèmes de couleur ; menu masquable (Ctrl B) ; déconnexion dans le menu ; espace vide pour chaque nouvel utilisateur ; page Utilisateurs réservée au superadmin.
+- 12.5 : style verre liquide renforcé ; Accès et clés avec note de sécurité, import depuis un navigateur ou un gestionnaire, contrôle des fuites connues, verrou réglable ; Réseaux sociaux avec planning, texte aidé par l'IA et relevé des abonnés ; Surveillance avec test complet (certificat, domaine, pages) et alertes sur l'ordinateur ; Historique avec graphique, filtres et export Excel ; navigation : retour au même endroit, passage d'un projet à l'autre sur la même page, pages récentes, raccourcis (touche ?) ; YAK ouvre les pages, explique les réglages, compare, classe et prévoit sans IA.
+- 12.5.2 : ton propre serveur IA (LiteLLM, vLLM…) proposé en premier quand `VITE_IA_NOM` et `VITE_IA_URL` sont dans `.env.local` ; il ne reste que la clé à coller. Modèles Qwen : réponse directe, sans réflexion cachée.
+- 12.6 : voyant de connexion en haut de chaque page (vert, orange, rouge) avec le détail de chaque liaison ; IA principale et secours : si ton serveur s'arrête, DeepSeek répond et la réponse le dit ; les agents cherchent eux-mêmes ce qui leur manque dans YAK avant de répondre ; agents Commercial et Technique ; dix savoir-faire de plus ; écran d'ouverture qui repart seul après un redémarrage.
+- 12.6 aussi : page Automatisations (récupérer des événements, surveiller des prix, suivre une page, faire travailler un agent) avec une fenêtre de suivi étape par étape, relance, arrêt et historique ; événements récoltés à trier, à mettre au calendrier ou à exporter en Excel, .ics ou JSON ; la collecte lit les fiches schema.org, les calendriers, les flux RSS et les sites en JavaScript, ouverts sans compte ni cookies dans Edge ou Chrome.
+- 12.6, vidéos : dix modèles prêts à lancer, dont six vidéos ; tout se personnalise avec un aperçu animé (style, format, couleurs, écriture, textes, période, ville, musique) ; YAK récolte les événements, les choisit, prépare les images et monte un MP4 sur ton ordinateur, avec sa légende. Rien n'est envoyé.
+- 12.7 : chaque projet s'ouvre sur ses outils (site, accès, fichiers, Drive, tâches, argent, contacts, code, réseaux, expert) avec leur état ; accès en trois cases, « Ouvrir » copie l'identifiant puis propose le mot de passe ; Google Drive : YAK trouve le dossier du projet ou le crée, et récupère tout avec un aperçu ; « Ranger tout seul » pour les documents ; Connexions : colle une clé, YAK reconnaît le service ; menu par familles, guide de départ, haut de page plus court au téléphone.
+- 12.7 aussi : les vidéos et leur musique sont gardées dans le navigateur (24 dernières), l'agenda du projet est rempli tout seul, et la fenêtre de démarrage relance YAK s'il s'arrête.
+- 12.8 : toutes les fenêtres refaites sur le même modèle (essentiel d'abord, rubriques repliées qui disent ce qu'elles contiennent, boutons toujours visibles, clic à côté pour fermer, Ctrl Entrée pour enregistrer, saisie jamais perdue) ; feuilles qui se tirent vers le bas au téléphone ; après un ajout, « Voir » ouvre la fiche ; un seul sélecteur pour passer d'un projet à l'autre ou à tous.
+- 12.8, démarrage : `lancer-yak.cmd` ouvre une version prête (dossier `poste`), sans `npm install`. Le dossier `node_modules` ne sert plus qu'à modifier le code : tu peux le supprimer pour gagner de la place. YAK prévient quand le disque est presque plein, et se met à jour tout seul quand de nouveaux fichiers arrivent. Pour refabriquer `poste` après un changement du code : `npm install`, puis `npm run poste`.
+- 12.9 : « Importer un dossier » copie un dossier entier de l'ordinateur (ou de Google Drive installé dessus) avec ses sous-dossiers, sans rien relier ; on peut aussi glisser le dossier dans la page. Deux fenêtres superposées ne se gênent plus, refermer une liste ne referme plus la fenêtre, et YAK relancé juste après une fermeture démarre bien.
+- 12.10 : ouverture bien plus rapide, première visite d'une page sans écran d'attente, ancienne liaison Firebase et code inutilisé retirés. Nouvelle société : quand le registre masque le nom, YAK le dit et te place dans la bonne case.
+- 12.11 : style plus sobre, fond uni et une seule couleur vive, choix « Couleur vive » dans Réglages. La vraie icône de chaque site devient le logo de son projet. Nouvelle publication : YAK cherche le sujet sur Internet, lit les pages, écrit trois versions et montre ses sources. La conversation répond aux mails : elle lit le message ouvert, écrit la réponse dans la page, et tu envoies d’un clic. Argent relié à Stripe : ventes de l’année par produit, frais compris. Boîte mail ajoutée depuis Accès et clés. Connexion à Netlify, Stripe, Supabase, Notion ou Sentry avec son compte, sans clé. Pages Agents, Accès et clés et Connexions refaites, 32 savoir-faire réécrits, profil et mémoire signée, créneaux libres du calendrier. Automatisations sort du menu : elle s’ouvre depuis Agents et Réseaux sociaux.

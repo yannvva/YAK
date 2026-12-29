@@ -31,16 +31,6 @@ export async function supabaseHealth(ref: string, key: string, f: typeof fetch =
 
 export type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string }
 export const FOLDER = 'application/vnd.google-apps.folder'
-export async function driveFiles(folder: string, token: string, f: typeof fetch = fetch): Promise<DriveFile[]> {
-  const q = new URLSearchParams({ q: `'${folder}' in parents and trashed = false`, fields: 'files(id,name,mimeType,modifiedTime,webViewLink)', orderBy: 'folder,name_natural', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
-  let r: Response
-  try { r = await f('https://www.googleapis.com/drive/v3/files?' + q, { headers: { authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20_000) }) } catch { throw new Error('Google Drive ne répond pas.') }
-  if (r.status === 401) throw new Error('expired')
-  if (r.status === 403) throw new Error('Google Drive refuse l’accès. Active « Google Drive API » dans ton projet Google Cloud, puis réessaie.')
-  if (r.status === 404) throw new Error('Dossier introuvable avec ce compte Google.')
-  if (!r.ok) throw new Error(`Google Drive a répondu ${r.status}.`)
-  return (await r.json()).files ?? []
-}
 
 export type Launch = { label: string; sub: string; url: string; kind: 'site' | 'admin' | 'code' | 'supabase' | 'drive' | 'link' }
 /** Tout ce qu'on peut ouvrir directement depuis un projet */

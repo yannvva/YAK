@@ -30,7 +30,7 @@ export function offerOf(b: Item, items: Item[]): Item | undefined {
   return b.sku ? one(l.filter(i => i.sku === b.sku)) : b.title ? one(l.filter(i => i.title && fold(i.title) === fold(b.title))) : undefined
 }
 /** Unités commandées chez le fournisseur et pas encore parties */
-export const ordered = (o: Item, items: Item[]) => items.reduce((n, b) => n + (b.type === 'achat' && b.state === 'commande' && offerOf(b, items)?.id === o.id ? b.qty ?? 0 : 0), 0)
+const ordered = (o: Item, items: Item[]) => items.reduce((n, b) => n + (b.type === 'achat' && b.state === 'commande' && offerOf(b, items)?.id === o.id ? b.qty ?? 0 : 0), 0)
 /** Achat prérempli pour un produit */
 export const buyDraft = (o: Item, items: Item[], start: string, end: string) => { const qty = reorder(o, items) || undefined; return { projectId: o.projectId, asin: o.asin, sku: o.sku, title: o.title, client: o.client, brand: o.brand, qty, amount: qty && o.cost ? o.cost * qty : undefined, start, end } }
 export const LEAD = 30

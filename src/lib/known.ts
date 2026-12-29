@@ -15,8 +15,8 @@ export type Op = { coll: Coll; id: string; item?: object; part?: object; label: 
 /** Ce que ces informations ajoutent à tes dossiers. Rien de déjà rempli n'est remplacé. */
 export function fromFacts(d: Data, newId: () => string, at: string): { p: Project; ops: Op[] }[] {
   return FACTS.flatMap(f => {
-    const p = d.projects.find(x => hostOf(x.url) === f.host || f.also?.includes(hostOf(x.url))); if (!p || p.seen?.at && p.seen.at >= READ_AT) return []
-    const part: Record<string, unknown> = {}, now = p as Record<string, any>
+    const p = d.projects.find(x => hostOf(x.url) === f.host || f.also?.includes(hostOf(x.url))) ?? d.projects.find(x => !x.by && !x.url && x.name.trim().toLowerCase() === f.name.toLowerCase()); if (!p || p.url && p.seen?.at && p.seen.at >= READ_AT) return []
+    const part: Record<string, unknown> = p.url ? {} : { url: 'https://' + f.host }, now = p as Record<string, any>
     for (const [k, v] of Object.entries(f.project)) if (k === 'url' ? hostOf(p.url) !== f.host : k === 'seen') part[k] = v; else if (k === 'links') { const more = (v as Project['links'])!.filter(l => !p.links?.some(x => x.url === l.url)); if (more.length) part.links = [...p.links ?? [], ...more] } else if (k === 'audit') part.audit = [...new Set([...p.audit ?? [], ...v as string[]])]; else if (k === 'kind' ? !p.kind || p.kind === 'site' : k === 'status' ? p.status === 'encours' : now[k] === undefined || now[k] === '') part[k] = v
     const ops: Op[] = []
     if (f.own && !p.companyId) { const co = d.companies.find(c => c.siren === KNOWN_COMPANY.siren); part.companyId = co?.id ?? KNOWN_COMPANY.id; if (!co) ops.push({ coll: 'companies', id: KNOWN_COMPANY.id, item: { ...KNOWN_COMPANY, createdAt: at }, label: 'Société YV Digital Atelier' }) }

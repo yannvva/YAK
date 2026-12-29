@@ -11,7 +11,7 @@ import type { Data, Project } from '../types'
 import { ghOf, salesOf } from '../bits'
 
 const runBad = (r: string | null) => r === 'failure' || r === 'timed_out' || r === 'startup_failure'
-export type Fact = { l: string; v: string; s?: string; bad?: boolean; to: string }
+type Fact = { l: string; v: string; s?: string; bad?: boolean; to: string }
 export type Info = { p: Project; mine: Alert[]; urgent: Alert[]; facts: Fact[]; site: [string, string] | null; net: number; last: string; next?: Event }
 /** État d'un projet : ses alertes, ses chiffres utiles selon ce qu'il contient vraiment, son site */
 export function infoOf(p: Project, d: Data, now: string, al = alerts(d, now), all = events(d, now, addDays(now, 84))): Info {

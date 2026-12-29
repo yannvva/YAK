@@ -4,7 +4,7 @@ const K = (repo: string, stars: number, use: string, tags: string[], first?: boo
 export type Known = { repo: string; stars: number; use: string; tags: string[]; first?: boolean }
 export const KNOWN: Known[] = [
   K('anthropics/skills', 185947, 'La collection officielle d’Anthropic : Word, Excel, PowerPoint, PDF, design et création de savoir-faire.', ['documents', 'officiel'], true),
-  K('coreyhaines31/marketingskills', 57705, 'Référencement, textes de vente, conversion et croissance. Utile pour BearPop, RYTU et Plele.', ['marketing', 'SEO'], true),
+  K('coreyhaines31/marketingskills', 57705, 'Référencement, textes de vente, conversion et croissance. Utile pour une boutique, une application ou un site.', ['marketing', 'SEO'], true),
   K('addyosmani/agent-skills', 112277, 'Qualité de code pour la production : tests, revue, performance.', ['code'], true),
   K('vercel-labs/agent-skills', 33314, 'React, Next.js et déploiement. Proche de la technique de tes sites.', ['code', 'React'], true),
   K('cloudflare/security-audit-skill', 55453, 'Audit de sécurité avant une mise en ligne.', ['sécurité'], true),

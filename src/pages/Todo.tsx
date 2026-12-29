@@ -12,7 +12,7 @@ import { published } from '../lib/social'
 import type { Money } from '../types'
 import { ghOf } from '../bits'
 
-export const LEVEL_ICON = { urgent: CircleAlert, soon: Clock, info: Info }
+const LEVEL_ICON = { urgent: CircleAlert, soon: Clock, info: Info }
 export type Line = { key: string; level: Level; title: string; why?: string; due?: string; projectId?: string; page: Finding['page']; event?: string }
 export const lineOf = (a: Alert): Line => ({ key: a.key, level: a.level, title: a.text, due: a.date, projectId: a.projectId, page: a.page, event: a.event })
 /** Page où traiter une ligne */

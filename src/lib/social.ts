@@ -48,3 +48,23 @@ export const nextPosts = (d: Pick<Data, 'items'>, pid: string | undefined, now: 
 
 /** Une publication sortie : sa fiche passe à « Publiée » et la date des comptes visés avance */
 export const published = (i: Item, items: Item[], now: string) => [{ c: 'items' as const, id: i.id, part: { state: 'publie', ...(!i.start && { start: now }) } as Partial<Item> }, ...items.filter(a => a.type === 'reseau' && a.projectId === i.projectId && i.nets?.includes(a.net ?? '') && (a.last ?? '') < now).map(a => ({ c: 'items' as const, id: a.id, part: { last: now } as Partial<Item> }))]
+
+const HOST_NET: Record<string, string> = { 'instagram.com': 'instagram', 'facebook.com': 'facebook', 'fb.com': 'facebook', 'tiktok.com': 'tiktok', 'linkedin.com': 'linkedin', 'youtube.com': 'youtube', 'pinterest.com': 'pinterest', 'pinterest.fr': 'pinterest', 'x.com': 'x', 'twitter.com': 'x', 'threads.com': 'threads', 'threads.net': 'threads', 'snapchat.com': 'snapchat', 'wa.me': 'whatsapp', 'business.google.com': 'google', 'maps.google.com': 'google', 'g.page': 'google' }
+/** Un lien de profil collé donne le réseau et le nom du compte */
+export function fromLink(src: string): { net: string; handle: string; url: string } | null {
+  const t = src.trim(); if (!/^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}\/\S/i.test(t)) return null
+  let u: URL; try { u = new URL(/^https?:/i.test(t) ? t : 'https://' + t) } catch { return null }
+  const h = u.hostname.toLowerCase().replace(/^(www|m|fr|fr-fr|web)\./, ''), net = Object.entries(HOST_NET).find(([k]) => h === k || h.endsWith('.' + k))?.[1]; if (!net) return null
+  const l = u.pathname.split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x) } catch { return x } }), page = net === 'facebook' && l[0] === 'profile.php' ? u.searchParams.get('id') ?? '' : ['company', 'in', 'school', 'add', 'c', 'channel', 'user', 'pages'].includes(l[0]) ? l[1] ?? '' : l[0] ?? ''
+  if (net === 'google') return { net, handle: '', url: u.href }
+  const handle = page.replace(/^@/, ''); if (!/^[\p{L}\p{N}_.\-+]+$/u.test(handle) || ['p', 'reel', 'reels', 'watch', 'share', 'sharer', 'explore', 'login', 'accounts', 'video', 'hashtag', 'search', 'groups'].includes(handle.toLowerCase())) return null
+  return { net, handle: net === 'whatsapp' ? handle.replace(/^\+/, '') : '@' + handle, url: '' }
+}
+/** Prochaine date conseillée pour chaque compte, selon son rythme et ce qui est déjà prévu */
+export function plan(l: Account[], posts: Item[], now: string) {
+  return l.flatMap(a => { const i = a.item; if (!i || i.state !== 'actif' || !i.every) return []; const next = posts.filter(p => p.projectId === i.projectId && p.state !== 'publie' && p.nets?.includes(a.net) && p.start && p.start >= now).sort((x, y) => x.start!.localeCompare(y.start!))[0], due = i.last ? addDays(i.last, i.every) : now; return [{ a, due: due < now ? now : due, late: Math.max(0, i.last ? daysBetween(due, now) : 0), next }] }).sort((x, y) => +!!x.next - +!!y.next || y.late - x.late || x.due.localeCompare(y.due))
+}
+/** Limite de longueur du texte sur chaque réseau */
+export const LIMIT: Record<string, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, linkedin: 3000, youtube: 5000, pinterest: 500, x: 280, threads: 500, google: 1500, whatsapp: 4096 }
+/** Page où publier */
+export const POST_AT: Record<string, string> = { instagram: 'https://www.instagram.com/', facebook: 'https://business.facebook.com/latest/composer', tiktok: 'https://www.tiktok.com/upload', linkedin: 'https://www.linkedin.com/feed/', youtube: 'https://studio.youtube.com/', pinterest: 'https://www.pinterest.com/pin-builder/', x: 'https://x.com/compose/post', threads: 'https://www.threads.com/', google: 'https://business.google.com/', snapchat: 'https://my.snapchat.com/' }

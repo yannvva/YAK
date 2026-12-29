@@ -86,7 +86,7 @@ export function supaStore(db: SupabaseClient, uid: string, extra: Partial<Store>
     })
   }
   const insert = (o: string, c: Coll, id: string, d: any) => db.from('fiches').insert({ proprio: o, coll: c, id, data: d })
-  const chan = db.channel('yak-' + uid).on('postgres_changes', { event: '*', schema: 'public', table: 'fiches' }, (e: any) => {
+  const chan = db.channel(`yak-${uid}-${crypto.randomUUID().slice(0, 8)}`).on('postgres_changes', { event: '*', schema: 'public', table: 'fiches' }, (e: any) => {
     const x = (e.eventType === 'DELETE' ? e.old : e.new) as Row; if (!x?.coll || !rows[x.coll] || waiting(x.coll, x.id)) return; if (queue.has(x.coll + '/' + x.id)) { missed.set(x.coll + '/' + x.id, x.proprio); return }
     if (e.eventType === 'DELETE') { if (rows[x.coll].get(x.id)?.o === x.proprio) { rows[x.coll].delete(x.id); emit(x.coll) } return }
     if (!x.data) { reload(); return }; if (!sane(x) || x.proprio !== uid && mine(x.coll, x.id)) return; rows[x.coll].set(x.id, { o: x.proprio, d: { ...x.data, id: x.id } }); emit(x.coll)
@@ -139,6 +139,7 @@ export function supaStore(db: SupabaseClient, uid: string, extra: Partial<Store>
     async rekey(meta, secrets, was) { bad(await db.rpc('changer_coffre', { m: clean(meta), secrets: clean(secrets), avant: was })); rows.meta.set('vault', { o: uid, d: meta }); secrets.forEach(s => rows.secrets.set(s.id, { o: uid, d: s })); emit('meta'); emit('secrets') },
     async publish(id, json) { bad(json === null ? await db.from('diffusion').delete().eq('proprio', uid).eq('id', id) : await db.from('diffusion').upsert({ id, proprio: uid, json, le: new Date().toISOString() }, { onConflict: 'proprio,id' })) },
     async upload(file) { const path = `${uid}/${crypto.randomUUID()}/${file.name.normalize('NFD').replace(/[^\w. -]/g, '_')}`, b = db.storage.from('documents'), r = await b.upload(path, file); bad(r); return { url: b.getPublicUrl(path).data.publicUrl, path } },
+    async readFile(path) { const r = await db.storage.from('documents').download(path); bad(r); return r.data as Blob },
     async removeFile(path) { bad(await db.storage.from('documents').remove([path])) },
   }
 }

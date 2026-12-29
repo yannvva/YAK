@@ -29,8 +29,8 @@
     // Une page qui se construit après coup reçoit aussi les valeurs
     new MutationObserver(function (l) { l.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) fill(n) }) }) }).observe(document.body, { childList: true, subtree: true })
     if (kept && Date.now() - kept.at < 6e5) return
-    var supa = /^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/.test(base) && me.dataset.cle
-    ;(supa ? fetch(base + '/rest/v1/diffusion?select=json&id=eq.' + encodeURIComponent(id) + (me.dataset.proprio ? '&proprio=eq.' + encodeURIComponent(me.dataset.proprio) : ''), { headers: { apikey: me.dataset.cle } }) : fetch('https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(base) + '/databases/(default)/documents/diffusion/' + encodeURIComponent(id))).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { var j = supa ? d && d[0] && d[0].json : d && d.fields && d.fields.json && d.fields.json.stringValue; if (!j) return; try { sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), j: j })) } catch (e) {} show(j) }).catch(function () {})
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/.test(base) || !me.dataset.cle) return
+    fetch(base + '/rest/v1/diffusion?select=json&id=eq.' + encodeURIComponent(id) + (me.dataset.proprio ? '&proprio=eq.' + encodeURIComponent(me.dataset.proprio) : ''), { headers: { apikey: me.dataset.cle } }).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { var j = d && d[0] && d[0].json; if (!j) return; try { sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), j: j })) } catch (e) {} show(j) }).catch(function () {})
   }
   if (document.body) start(); else addEventListener('DOMContentLoaded', start)
 })()

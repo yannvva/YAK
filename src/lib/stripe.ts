@@ -2,20 +2,21 @@ import type { Sales } from '../types.ts'
 
 /*
  * Lecture des ventes Stripe avec une clé restreinte (rk_), jamais avec une clé complète.
- * La clé vient du coffre et ne part que vers api.stripe.com. Aucun nom ni e-mail de client n'est gardé.
+ * La clé vient du coffre et ne part que vers api.stripe.com. Les chiffres gardés ne contiennent aucun nom ni e-mail de client.
  */
 const DAY = 864e5
 export const isReadKey = (k: string) => /^rk_(live|test)_\w{8,}$/.test(k)
-export class StripeError extends Error {}
-async function get(path: string, key: string, f: typeof fetch): Promise<any> {
+export class StripeError extends Error { status?: number; constructor(m: string, status?: number) { super(m); this.status = status } }
+export async function stripeGet(path: string, key: string, f: typeof fetch): Promise<any> {
   let r: Response
   try { r = await f('https://api.stripe.com/v1' + path, { headers: { authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(25_000) }) } catch { throw new StripeError('Stripe ne répond pas. Vérifie ta connexion.') }
   if (r.ok) return r.json()
-  if (r.status === 401) throw new StripeError('Stripe refuse la clé : elle a expiré ou a été supprimée.')
-  if (r.status === 403) throw new StripeError('Il manque un droit à la clé Stripe. Donne-lui « Lecture » sur Charges, Disputes et Balance.')
+  if (r.status === 401) throw new StripeError('Stripe refuse la clé : elle a expiré ou a été supprimée.', 401)
+  if (r.status === 403) throw new StripeError('Il manque un droit à la clé Stripe. Donne-lui « Lecture » sur Charges, Disputes et Balance.', 403)
   if (r.status === 429) throw new StripeError('Stripe demande de ralentir. Réessaie dans un instant.')
-  throw new StripeError(`Stripe a répondu ${r.status}.`)
+  throw new StripeError(`Stripe a répondu ${r.status}.`, r.status)
 }
+const get = stripeGet
 const local = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 /** 60 derniers jours au moins, depuis le début du mois précédent */
 export async function readSales(key: string, f: typeof fetch = fetch, now = Date.now(), fromMonth = ''): Promise<Sales> {

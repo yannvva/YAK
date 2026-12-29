@@ -1,34 +1,31 @@
 {
   "name": "yak",
   "private": true,
-  "version": "10.0.0",
+  "version": "12.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "demo": "vite --mode demo",
     "build": "tsc --noEmit && vite build",
     "build:demo": "vite build --mode demo --outDir dist-demo",
-    "test": "node --test tests/logic.test.ts tests/droits.test.ts tests/supabase.test.ts tests/audit9.test.ts tests/pieces.test.ts tests/lanceur.test.mjs",
-    "configurer": "node scripts/configurer.mjs",
-    "lanceur": "node lanceur/lanceur.mjs",
-    "deploy": "npm run build && firebase deploy --only hosting,firestore",
-    "deploy:fichiers": "npm run build && firebase deploy --only storage,hosting",
-    "deploy:surveillance": "npm --prefix functions install && firebase deploy --only functions:surveillance",
-    "deploy:mail": "npm --prefix functions install && firebase deploy --only functions:boite && npm run build && firebase deploy --only hosting",
+    "test": "node --test tests/logic.test.ts tests/droits.test.ts tests/supabase.test.ts tests/audit9.test.ts tests/pieces.test.ts tests/calendrier.test.ts tests/ventes.test.ts tests/lecture.test.ts tests/agents.test.ts tests/contacts.test.ts tests/ia.test.ts tests/agenda.test.ts tests/societes.test.ts tests/outils.test.ts tests/lanceur.test.mjs tests/mcp.test.mjs tests/liens.test.ts tests/icone.test.mjs tests/icone2.test.ts tests/post.test.ts tests/mail.test.ts",
     "configurer:supabase": "node scripts/configurer-supabase.mjs",
-    "deploy:surveillance:supabase": "node -e \"for(const f of ['record.js','watch.js','check.js'])require('fs').copyFileSync('functions/'+f,'supabase/functions/surveillance/'+f)\" && npx supabase functions deploy surveillance"
+    "deploy:surveillance:supabase": "node -e \"for(const f of ['record.js','watch.js','check.js'])require('fs').copyFileSync('commun/'+f,'supabase/functions/surveillance/'+f)\" && npx supabase functions deploy surveillance",
+    "poste": "node scripts/poste.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
     "@supabase/supabase-js": "^2.121.0",
     "fflate": "^0.8.4",
-    "firebase": "^13.5.1",
     "imapflow": "^2.15.2",
     "lucide-react": "^1.96.0",
     "mailparser": "^3.15.15",
+    "mediabunny": "^1.66.8",
     "nodemailer": "^11.4.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.16",
@@ -36,7 +33,6 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "firebase-tools": "^16.0.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.4"

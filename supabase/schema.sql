@@ -1,9 +1,19 @@
--- YAK sur Supabase : comptes, rôles, partage de dossiers.
--- À coller dans SQL Editor, puis « Run ». Peut être relancé sans danger : rien n'est effacé.
--- Avant de lancer : remplace ADRESSE_SUPERADMIN par ton adresse e-mail (une seule fois, ligne suivante).
+-- YAK sur Supabase : comptes, rôles, fichiers privés, partage de dossiers.
+--
+-- 1. Remplace ADRESSE_SUPERADMIN par ton adresse e-mail, trois lignes plus bas.
+-- 2. Supabase > SQL Editor > New query : colle tout ce fichier, puis « Run ». Le tableau affiché à la fin doit dire « OK ».
+-- 3. Supabase > Authentication > Users > Add user > Create new user : ton adresse, ton mot de passe, « Auto Confirm User » coché.
+--    C'est ton identifiant et ton mot de passe pour YAK. N'écris jamais de mot de passe dans ce fichier.
+-- Les autres comptes se créent de la même façon, puis tu les actives dans YAK, page Équipe. Ou ajoute-les à la fin de ce fichier.
+-- Peut être relancé sans danger : rien n'est effacé.
+
+select set_config('yak.superadmin', 'ADRESSE_SUPERADMIN', false);
+
+do $$ begin if current_setting('yak.superadmin') !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Remplace ADRESSE_SUPERADMIN par ton adresse e-mail, en haut du fichier, puis relance.'; end if; end $$;
 create schema if not exists prive;
 create table if not exists prive.reglages (cle text primary key, valeur text not null);
-insert into prive.reglages values ('superadmin', lower('ADRESSE_SUPERADMIN')), ('inscription', 'invitation') on conflict (cle) do update set valeur = excluded.valeur where prive.reglages.valeur = 'adresse_superadmin';
+insert into prive.reglages values ('superadmin', lower(current_setting('yak.superadmin'))) on conflict (cle) do update set valeur = excluded.valeur;
+insert into prive.reglages values ('inscription', 'invitation') on conflict (cle) do nothing;
 revoke all on schema prive from public, anon, authenticated;
 grant usage on schema prive to authenticated;
 revoke all on all tables in schema prive from public, anon, authenticated;
@@ -269,3 +279,13 @@ do $$ begin
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'partages') then alter publication supabase_realtime add table public.partages; end if;
   end if;
 end $$;
+
+-- ---------- Autres comptes, si tu veux les ouvrir d'avance ----------
+-- Enlève les deux tirets et mets les vraies adresses. Rôles : utilisateur (ses propres projets) ou invite (seulement ce qu'on lui partage).
+-- insert into public.invitations (email, nom, role) values ('prenom@exemple.fr', 'Prénom', 'utilisateur') on conflict (email) do nothing;
+
+-- ---------- Vérification ----------
+select case when (select count(*) from pg_tables where schemaname = 'public' and rowsecurity and tablename in ('profils', 'invitations', 'fiches', 'partages', 'journal_admin', 'diffusion')) = 6 then 'OK' else 'À revoir' end as base,
+  case when to_regclass('storage.buckets') is null then 'Sans objet' when exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'yak mes fichiers') then 'OK' else 'À revoir' end as fichiers_prives,
+  (select valeur from prive.reglages where cle = 'superadmin') as superadmin,
+  case when exists (select 1 from public.profils where role = 'superadmin' and actif) then 'Compte prêt : connecte-toi à YAK' else 'Crée maintenant ton compte : Authentication > Users > Add user' end as etape_suivante;
