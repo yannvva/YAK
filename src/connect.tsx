@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { KeyRound, ExternalLink } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { KeyRound, ExternalLink, LogIn } from 'lucide-react'
 import { useApp } from './ctx'
 import { Confirm, Modal } from './ui'
 import { UnlockModal } from './pages/Unlock'
 import { seal, unseal } from './lib/vault'
 import { measure, parseRepo, readRepo, TOKEN_URL, whoAmI } from './lib/github'
+import { local, localToken } from './lib/local'
 import { isClaudeKey } from './lib/agents'
 import { addDays, safeUrl, today } from './lib/logic'
 import type { Project } from './types'
@@ -43,6 +44,8 @@ export function useFresh(projects: Project[]) {
   }, [g.locked, projects.map(p => p.id + p.repo).join()])
   return g
 }
+/** Mesure d'un site, sans message : pour les mises à jour d'ensemble */
+export function useMeasure0() { const { store } = useApp(), t = useToken('pagespeed'); return async (p: Project) => { const url = safeUrl(p.url); if (!url) return; if (t.locked) throw new Error('ouvre le coffre'); await store.save('sync', { id: 'ps-' + p.id, projectId: p.id, at: new Date().toISOString(), scores: await measure(url, await t.read()) }) } }
 export function useMeasure(p: Project) {
   const { store, demo, toast } = useApp(), t = useToken('pagespeed'), [busy, setBusy] = useState(false)
   return { busy, async run() {
@@ -57,6 +60,13 @@ export function useMeasure(p: Project) {
 
 /** Ouvre d'abord le coffre s'il est fermé ou à créer, puis la fenêtre voulue */
 export function Gate({ children, onClose }: { children: ReactNode; onClose(): void }) { const { vault } = useApp(), was = useRef(false); if (vault) was.current = true; return vault || was.current ? <>{children}</> : <UnlockModal onClose={() => { if (!was.current) onClose() }} /> }
+const KeyDoor = lazy(() => import('./pages/KeyDoor').then(m => ({ default: m.KeyDoor })))
+/** Reprend le compte GitHub de cet ordinateur ; Git ouvre la page de connexion si besoin */
+function GitHubSign({ onKey }: { onKey(k: string): void }) {
+  const { demo } = useApp(), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const go = async () => { if (demo) return setErr('Marche dans ta version installée'); if (!localToken()) return setErr('Ouvre YAK avec « lancer-yak.cmd » pour cette connexion.'); setErr(''); setBusy(true); try { onKey((await local<{ key: string }>('compte/github')).key) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
+  return <div className="kdoor"><div className="btns"><button type="button" className="btn" disabled={busy} onClick={go}><LogIn size={16} aria-hidden />{busy ? 'Regarde la fenêtre de GitHub…' : 'Se connecter avec GitHub'}</button></div><p className="quiet">YAK reprend le compte GitHub de Git sur cet ordinateur, ou ouvre sa page de connexion. Cet accès permet aussi d’écrire ; YAK ne fait que lire. Pour un accès limité à la lecture, crée plutôt un jeton :</p>{err && <p className="err" role="alert">{err}</p>}</div>
+}
 export function TokenForm({ which, start = '', onClose }: { which: keyof typeof CX; start?: string; onClose(): void }) {
   const { vault, save, toast } = useApp(), [v, setV] = useState(start), [err, setErr] = useState(''), [busy, setBusy] = useState(false), gh = which === 'github', cl = which === 'claude', NAME = { github: 'GitHub', pagespeed: 'PageSpeed', claude: 'Claude' }[which]
   async function submit(e: FormEvent) {
@@ -69,11 +79,12 @@ export function TokenForm({ which, start = '', onClose }: { which: keyof typeof 
     setBusy(true)
     try {
       const who = gh ? await whoAmI(k) : ''
-      save('secrets', { id: CX[which], type: 'api', label: 'Connexion ' + NAME, ...(gh && { expires: addDays(today(), 90) }), ...await seal(vault, CX[which], { password: k, login: who }), createdAt: new Date().toISOString() })
+      save('secrets', { id: CX[which], type: 'api', label: 'Connexion ' + NAME, ...(gh && !/^gho_/.test(k) && { expires: addDays(today(), 90) }), ...await seal(vault, CX[which], { password: k, login: who }), createdAt: new Date().toISOString() })
       toast(gh ? `GitHub relié au compte ${who}` : NAME + ' relié'); onClose()
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return <Modal guard icon={KeyRound} title={'Relier ' + NAME} sub={gh ? 'Tes dépôts, en lecture seule' : cl ? 'Rédaction et analyse par tes agents' : 'Vitesse de tes sites, facultatif'} onClose={onClose}><form onSubmit={submit} noValidate>
+    <Suspense fallback={null}>{gh ? <GitHubSign onKey={k => { setV(k); setErr('') }} /> : cl ? <KeyDoor host="platform.claude.com" name="Claude" page="https://platform.claude.com/settings/keys" match={/^sk-ant-[\w-]{20,}$/} onKey={setV} /> : <KeyDoor host="google.com" name="Google" page="https://console.cloud.google.com/apis/credentials" match={/^AIza[\w-]{20,}$/} onKey={setV} />}</Suspense>
     {gh ? <><ol className="steps"><li><a className="link" href={TOKEN_URL} target="_blank" rel="noopener noreferrer">Ouvre cette page GitHub <ExternalLink size={15} aria-hidden /></a>. Les droits sont déjà réglés sur la lecture seule.</li><li>Dans « Repository access », choisis tous tes dépôts ou seulement certains.</li><li>Crée le jeton, puis colle-le ici.</li></ol><p className="quiet">Il est valable 90 jours. YAK te préviendra avant la fin.</p></>
       : cl ? <ol className="steps"><li><a className="link" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Crée une clé dans la console Claude <ExternalLink size={15} aria-hidden /></a>, réservée à YAK.</li><li>Fixe une limite de dépense mensuelle dans la console.</li><li>Colle la clé ici : elle est chiffrée dans ton coffre.</li></ol>
       : <ol className="steps"><li><a className="link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Crée une clé dans Google Cloud <ExternalLink size={15} aria-hidden /></a>.</li><li>Limite-la à « PageSpeed Insights API », puis colle-la ici. Sans clé, Google limite le nombre de mesures.</li></ol>}

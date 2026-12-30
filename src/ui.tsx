@@ -3,13 +3,16 @@ import { later } from './later'
 import { Lightbulb, ChevronDown, CircleAlert, CalendarDays, Workflow, ReceiptText, Wrench, AtSign, Bug, Building2, CalendarClock, CircleCheck, CreditCard, Database, FileText, HardHat, Megaphone, PackageSearch, Plug, Server, ShoppingBag, Terminal, Truck, UserRound, ListFilter, Pencil, Plus, Search, Trash2, X, type LucideIcon } from 'lucide-react'
 import { newId, useApp } from './ctx'
 import { KINDS, ENVS, NETS, REPEAT, STATES, TASK_REPEAT, type Coll, type Data, type ItemType, type Step } from './types'
-import { cleanId, findCompany, sirenIn, luhn, type Found } from './lib/company'
+import { cleanId, companyOfSite, findCompany, isLink, registry, sirenIn, luhn, type Found } from './lib/company'
 import { asinOf } from './lib/amazon'
 import { autofill, insight, nextRef, suggest } from './lib/fill'
 import { fold } from './lib/quick'
 import { rubOf } from './lib/team'
 import { donePart, statePart } from './lib/tasks'
-import { addDays, nextDate, occurrences, frDate, parse, parseAmount, safeUrl, daysBetween, today } from './lib/logic'
+import { freedBy } from './lib/enchaine'
+import { addDays, nextDate, occurrences, frDate, hostOf, parse, parseAmount, safeUrl, daysBetween, today } from './lib/logic'
+import { localToken } from './lib/local'
+import { readPage } from './lib/web'
 import { lastPanel, Select, Suggest } from './select'
 import { AppIcon } from './parts'
 
@@ -46,8 +49,8 @@ export function Modal({ title, sub, icon: I, onClose, children, wide, guard, fil
     </dialog>
   )
 }
-export const IconBtn = ({ icon: I, label, onClick, danger }: { icon: LucideIcon; label: string; onClick(): void; danger?: boolean }) =>
-  <button type="button" className={danger ? 'icon danger' : 'icon'} aria-label={label} title={label} onClick={onClick}><I size={18} /></button>
+export const IconBtn = ({ icon: I, label, onClick, danger, disabled }: { icon: LucideIcon; label: string; onClick(): void; danger?: boolean; disabled?: boolean }) =>
+  <button disabled={disabled} type="button" className={danger ? 'icon danger' : 'icon'} aria-label={label} title={label} onClick={onClick}><I size={18} /></button>
 
 export function Confirm({ title, text, action, onYes, onClose }: { title: string; text: string; action: string; onYes(): void; onClose(): void }) {
   const bin = /^(Tout )?(supprimer|mettre à la corbeille|retirer|abandonner)/i.test(action)
@@ -64,7 +67,7 @@ export const ProjectSelect = ({ id, value, onChange, none = 'Sans projet' }: { i
 }
 
 type Field = { key: string; label: string; type?: 'text' | 'date' | 'amount' | 'project' | 'repeat' | 'kind' | 'url' | 'email' | 'tel' | 'list' | 'number' | 'select' | 'note' | 'check' | 'steps' | 'nets' | 'site' | 'time'; /** champ montré seulement si */ show?(v: Record<string, any>): boolean; options?: Record<string, string>; /** nombre à virgule accepté */ dec?: boolean; /** colonne entière */ full?: boolean; /** titre de groupe placé avant ce champ */ group?: string; max?: number; required?: boolean; list?: string[]; hint?: string }
-export type FormColl = 'tasks' | 'deadlines' | 'money' | 'docs' | 'contacts' | 'companies' | 'mailboxes' | ItemType
+export type FormColl = 'tasks' | 'deadlines' | 'money' | 'docs' | 'contacts' | 'companies' | 'mailboxes' | Exclude<ItemType, 'regle' | 'avis' | 'procedure' | 'objectif' | 'revue' | 'retour'>
 const collOf = (f: FormColl): Coll => f in STATES ? 'items' : f as Coll
 const PROJ: Field = { key: 'projectId', label: 'Projet', type: 'project' }
 export const FORMS: Record<FormColl, { one: string; add: string; does: string; icon: LucideIcon; fields: Field[]; base: object }> = {
@@ -72,7 +75,7 @@ export const FORMS: Record<FormColl, { one: string; add: string; does: string; i
   deadlines: { icon: CalendarClock, does: 'Une date à ne pas rater, avec son coût', one: 'l’échéance', add: 'Nouvelle échéance', base: { done: false, repeat: 'none' }, fields: [{ key: 'title', label: 'Échéance', required: true, full: true }, PROJ, { key: 'date', label: 'Date', type: 'date', required: true }, { key: 'repeat', label: 'Répétition', type: 'repeat' }, { key: 'amount', label: 'Coût en euros', type: 'amount', hint: 'Une fois faite, YAK te propose de noter la dépense' }, { key: 'category', label: 'Type', type: 'list', list: ['Administratif', 'Domaine', 'Assurance', 'Contrat', 'Lancement', 'Impôts'] }] },
   money: { icon: CreditCard, does: 'Revenu, dépense, abonnement ou facture en attente', one: 'le mouvement', add: 'Nouveau mouvement', base: { kind: 'expense', repeat: 'none' }, fields: [{ key: 'kind', label: 'Sens', type: 'kind' }, { key: 'label', label: 'Libellé', required: true }, { key: 'amount', label: 'Montant en euros', type: 'amount', required: true }, { key: 'open', label: 'Pas encore payé', type: 'check', hint: 'Une facture en attente. Elle ne compte pas dans tes chiffres tant qu’elle n’est pas payée.' }, PROJ, { key: 'who', group: 'Facture et TVA', label: 'Client ou fournisseur' }, { key: 'ref', label: 'Numéro de facture' }, { key: 'cat', label: 'Poste', type: 'list', list: ['Matériaux', 'Sous-traitance', 'Salaires', 'Loyer', 'Véhicules', 'Assurance', 'Logiciels', 'Publicité', 'Transport', 'Impôts et taxes', 'Banque', 'Stock', 'Autre'], hint: 'Pour voir où part l’argent' }, { key: 'vat', label: 'TVA en %', type: 'number', dec: true, max: 30, list: ['20', '10', '5.5', '0'], hint: 'Le montant saisi est TTC. Vide si tu ne sais pas.' }, { key: 'site', label: 'Chantier', type: 'site' }, { key: 'date', group: 'Date et paiement', label: 'Date', type: 'date', required: true }, { key: 'due', label: 'À payer avant le', type: 'date', hint: 'Vide : 30 jours après la date', show: v => !!v.open }, { key: 'repeat', label: 'Répétition', type: 'repeat', show: v => !v.open }, { key: 'end', label: 'Arrêté le', type: 'date', hint: 'À remplir quand tu résilies un abonnement', show: v => !v.open && v.repeat !== 'none' }, { key: 'doc', label: 'Lien de la facture', type: 'url' }] },
   docs: { icon: FileText, does: 'Un lien vers un contrat, un devis, un logo', one: 'le document', add: 'Nouveau document', base: {}, fields: [{ key: 'title', label: 'Nom du document', required: true, full: true }, PROJ, { key: 'category', label: 'Dossier', type: 'list', hint: 'Choisis un dossier ou écris un nouveau nom', list: ['Juridique', 'Facture', 'Contrat', 'Assurance', 'Logo et images', 'Kbis'] }, { key: 'expires', label: 'Valable jusqu’au', type: 'date', hint: 'Assurance, attestation : YAK te prévient avant' }, { key: 'url', label: 'Lien', type: 'url', required: true, hint: 'Google Drive, Dropbox, OneDrive…' }] },
-  contacts: { icon: UserRound, does: 'Client, fournisseur ou partenaire', one: 'le contact', add: 'Nouveau contact', base: {}, fields: [{ key: 'name', label: 'Nom', required: true }, PROJ, { key: 'role', label: 'Rôle', type: 'list', list: ['Client', 'Fournisseur', 'Comptable', 'Développeur', 'Associé', 'Banque'] }, { key: 'email', label: 'E-mail', type: 'email' }, { key: 'phone', label: 'Téléphone', type: 'tel' }, { key: 'org', group: 'Entreprise', label: 'Entreprise' }, { key: 'siren', label: 'SIREN' }, { key: 'address', label: 'Adresse', full: true, hint: 'Reprise dans tes devis et factures' }, { key: 'note', label: 'Notes', type: 'note' }] },
+  contacts: { icon: UserRound, does: 'Client, fournisseur ou partenaire', one: 'le contact', add: 'Nouveau contact', base: {}, fields: [{ key: 'name', label: 'Nom', required: true }, PROJ, { key: 'role', label: 'Type', type: 'list', list: ['Client', 'Prospect', 'Fournisseur', 'Partenaire', 'Sous-traitant', 'Administration', 'Comptable', 'Banque', 'Équipe'] }, { key: 'email', label: 'E-mail', type: 'email' }, { key: 'phone', label: 'Téléphone', type: 'tel' }, { key: 'org', group: 'Entreprise', label: 'Entreprise' }, { key: 'job', label: 'Fonction' }, { key: 'phone2', label: 'Autre téléphone', type: 'tel' }, { key: 'web', label: 'Site web', type: 'url' }, { key: 'siren', group: 'Facturation', label: 'SIREN' }, { key: 'tva', label: 'N° de TVA' }, { key: 'address', label: 'Adresse', full: true, hint: 'Reprise dans tes devis et factures' }, { key: 'note', label: 'Notes', type: 'note' }] },
   chantier: { icon: HardHat, does: 'Montant, avancement et dates d’un chantier', one: 'le chantier', add: 'Nouveau chantier', base: { type: 'chantier', state: 'etude' }, fields: [{ key: 'title', label: 'Nom du chantier', required: true }, PROJ, { key: 'state', label: 'Étape', type: 'select', options: STATES.chantier }, { key: 'client', label: 'Client' }, { key: 'place', label: 'Lieu' }, { key: 'ref', group: 'Marché', label: 'Numéro de marché' }, { key: 'amount', label: 'Montant du marché en euros HT', type: 'amount' }, { key: 'progress', label: 'Avancement en %', type: 'number', max: 100 }, { key: 'start', group: 'Dates', label: 'Début', type: 'date' }, { key: 'end', label: 'Fin prévue', type: 'date' }, { key: 'url', label: 'Lien du dossier', type: 'url' }, { key: 'note', label: 'Détails', type: 'note' }] },
   produit: { icon: ShoppingBag, does: 'Prix, coût, marge et stock d’un produit', one: 'le produit', add: 'Nouveau produit', base: { type: 'produit', state: 'vente' }, fields: [{ key: 'title', label: 'Nom du produit', required: true }, PROJ, { key: 'state', label: 'État', type: 'select', options: STATES.produit }, { key: 'price', label: 'Prix de vente en euros', type: 'amount' }, { key: 'cost', label: 'Coût en euros', type: 'amount', hint: 'Dans la même base que le prix, HT ou TTC' }, { key: 'stock', label: 'Stock', type: 'number' }, { key: 'low', label: 'M’alerter à partir de', type: 'number' }, { key: 'note', label: 'Détails', type: 'note' }] },
   fonction: { icon: Lightbulb, does: 'Une fonction à développer, avec sa version', one: 'la fonction', add: 'Nouvelle fonction', base: { type: 'fonction', state: 'idee' }, fields: [{ key: 'title', label: 'Fonction', required: true }, PROJ, { key: 'state', label: 'Étape', type: 'select', options: STATES.fonction }, { key: 'version', label: 'Version' }, { key: 'note', label: 'Détails', type: 'note' }] },
@@ -100,13 +103,21 @@ const pickedText = (c: Found) => c.name ? `${c.name} : fiche remplie, vérifie-l
 /** Nom, SIREN ou lien collé (Pappers, societe.com…) : les données viennent du registre public de l'État */
 export function Lookup({ onPick, focus = true, label = 'Remplir automatiquement', keep }: { onPick(c: Found): void; /** ouvre une fenêtre au lieu de remplir un formulaire */ keep?: boolean; focus?: boolean; label?: string }) {
   const id = useId(), [q, setQ] = useState(''), [l, setL] = useState<Found[] | null>(null), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const [what, setWhat] = useState('')
   async function go(text = q) {
-    if (text.trim().length < 3) return setMsg('Colle un lien, un SIREN, ou écris au moins trois lettres.')
-    setBusy(true); setMsg(''); setL(null)
-    try { const r = await findCompany(text.trim()); if (r.some(x => !x.name)) { const { KNOWN_COMPANY: k } = await import('./lib/known'); for (const x of r) if (!x.name && x.siren === k.siren) { x.name = k.name; x.address ||= k.address } } if (r.length === 1 && sirenIn(text)) { onPick(r[0]); setMsg(keep ? '' : pickedText(r[0])) } else { setL(r); if (!r.length) setMsg('Aucune société trouvée. Essaie avec le SIREN.') } } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
+    const t = text.trim(); if (t.length < 3) return setMsg('Colle un lien, un SIREN, ou écris au moins trois lettres.')
+    setBusy(true); setMsg(''); setL(null); setWhat('')
+    try {
+      let ask = t, web: string | undefined, exact = !!sirenIn(t)
+      // Adresse d'un site : son numéro est dans ses mentions légales
+      if (!exact && isLink(t) && !registry(t)) { if (!localToken()) throw new Error('Pour lire un site, ouvre YAK avec « lancer-yak.cmd ». Sinon, écris le nom ou le SIREN de la société.'); const s = await companyOfSite(t, readPage, setWhat).catch(e => { throw new Error(`Site non lu : ${(e as Error).message}. Écris le nom ou le SIREN de la société.`) }); web = s.site; exact = !!s.siren; ask = s.siren ?? s.name ?? ''; if (!exact) setMsg(`Aucun SIREN sur ${hostOf(web)}. Voici les sociétés qui portent ce nom : vérifie avant de choisir.`) }
+      setWhat('Recherche au registre'); const r = (await findCompany(ask)).map(x => web ? { ...x, web } : x)
+      if (r.some(x => !x.name)) { const { KNOWN_COMPANY: k } = await import('./lib/known'); for (const x of r) if (!x.name && x.siren === k.siren) { x.name = k.name; x.address ||= k.address } }
+      if (r.length === 1 && exact) { onPick(r[0]); setMsg(keep ? '' : pickedText(r[0])) } else { setL(r); if (!r.length) setMsg(web ? `Aucun SIREN sur ${hostOf(web)}, et aucune société à ce nom. Écris le nom exact ou le SIREN.` : 'Aucune société trouvée. Essaie avec le SIREN.') }
+    } catch (e) { setMsg((e as Error).message) } finally { setBusy(false); setWhat('') }
   }
-  return <div className="lookup"><label htmlFor={id}>{label}</label><div className="with"><input id={id} autoFocus={focus} placeholder="Lien Pappers ou societe.com, nom ou SIREN" value={q} onChange={e => setQ(e.target.value)} onPaste={e => { const t = e.clipboardData.getData('text'); if (sirenIn(t)) { e.preventDefault(); setQ(t.trim()); go(t) } }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); go() } }} /><button type="button" className="btn" disabled={busy} onClick={() => go()}>{busy ? 'Recherche…' : 'Chercher'}</button></div>
-    {msg && <small role="status">{msg}</small>}{l && l.length > 0 && <ul className="hits">{l.map(c => <li key={c.siren}><button type="button" onClick={() => { onPick(c); if (!keep) { setL(null); setMsg(pickedText(c)) } }}><b>{c.name || 'Nom masqué au registre'}</b><span>{[c.siren, c.address?.match(/\d{5} .*/)?.[0], c.activity, c.legal, c.staff, c.closed && 'fermée'].filter(Boolean).join(', ')}</span></button></li>)}</ul>}<small>Nom, SIREN, SIRET, ou lien Pappers, societe.com, annuaire-entreprises. Les informations viennent du registre public.</small></div>
+  return <div className="lookup"><label htmlFor={id}>{label}</label><div className="with"><input id={id} autoFocus={focus} placeholder="Nom, SIREN, site web ou lien Pappers" value={q} onChange={e => setQ(e.target.value)} onPaste={e => { const t = e.clipboardData.getData('text'); if (sirenIn(t) || isLink(t)) { e.preventDefault(); setQ(t.trim()); go(t) } }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); go() } }} /><button type="button" className="btn" disabled={busy} onClick={() => go()}>{busy ? 'Recherche…' : 'Chercher'}</button></div>
+    {busy && what && <p className="lkmsg" role="status">{what}…</p>}{msg && <p className={/^(Aucun|Site non|Pour lire|Je ne|L’annuaire|Trop|Recherche refusée)/.test(msg) ? 'lkmsg warnm' : 'lkmsg'} role="status">{msg}</p>}{l && l.length > 0 && <ul className="hits">{l.map(c => <li key={c.siren}><button type="button" onClick={() => { onPick(c); if (!keep) { setL(null); setMsg(pickedText(c)) } }}><b>{c.name || 'Nom masqué au registre'}</b><span>{[c.siren, c.address?.match(/\d{5} .*/)?.[0], c.activity, c.legal, c.staff, c.closed && 'fermée'].filter(Boolean).join(', ')}</span></button></li>)}</ul>}<small>Avec l’adresse d’un site, YAK lit ses mentions légales pour trouver la société. Les informations viennent du registre public.</small></div>
 }
 /** Peu de choix et des mots courts : tout est visible, un seul clic suffit */
 const fitsLine = (o: Record<string, string>) => { const l = Object.values(o); return l.length <= 4 && l.join('').length <= 34 }
@@ -285,9 +296,9 @@ export function useForms() {
 export type Forms = ReturnType<typeof useForms>
 
 export function useDone() {
-  const { patch, setPay } = useApp()
+  const { patch, setPay, data } = useApp()
   return {
-    task: (t: Data['tasks'][number]) => { const p = t.done ? statePart(t, 'todo', today()) : donePart(t, today()); patch('tasks', t.id, p, t.done ? 'Tâche rouverte' : p.done ? 'Tâche terminée' : `Fait. Prochaine fois : ${day(p.due!)}`) },
+    task: (t: Data['tasks'][number]) => { const p = t.done ? statePart(t, 'todo', today()) : donePart(t, today()); { const free = p.done ? freedBy(t.id, data.tasks) : []; patch('tasks', t.id, p, t.done ? 'Tâche rouverte' : p.done ? `Tâche terminée${free.length ? `. À toi : ${free[0].title}${free.length > 1 ? ` et ${free.length - 1} autre${free.length > 2 ? 's' : ''}` : ''}` : ''}` : `Fait. Prochaine fois : ${day(p.due!)}`) } },
     deadline: (d: Data['deadlines'][number]) => {
       if (!d.done && d.amount) setPay({ label: d.title, amount: d.amount, projectId: d.projectId, date: today(), kind: 'expense', repeat: 'none' })
       if (d.repeat === 'none' || d.done) return patch('deadlines', d.id, { done: !d.done }, d.done ? 'Échéance rouverte' : 'Échéance terminée')

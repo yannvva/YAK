@@ -35,3 +35,15 @@ test('connexion directe : ni réseau privé, ni http, ni réponse d’un autre s
   const s = await M.start({ url: 'https://s.exemple.com/mcp' }, 'http://localhost:1/r'); assert.equal((await M.back(new URLSearchParams({ state: s.state, code: 'c', iss: 'https://autre.exemple.com' })))[0], 400); assert.throws(() => M.result({ state: s.state }), /inattendue/)
   assert.ok(!reads({ name: 'get_and_delete' }) && !reads({ name: 'execute_sql' }) && reads({ name: 'netlify-project-services-reader' }) && !reads({ name: 'list_x', annotations: { readOnlyHint: false } }))
 })
+
+test('compte Google : droits filtrés, accès durable renouvelé, jamais vers un autre serveur', async () => {
+  const sent = [], M = mcp({ find, get: async (url, o) => { sent.push([url, new URLSearchParams(o.body)]); return J({ access_token: 'g' + sent.length, ...(sent.length === 1 && { refresh_token: 'r' }), expires_in: 3600, scope: 'x' }) } }), id = '123-abc.apps.googleusercontent.com', R = 'http://localhost:5173/__yak/l/mcp/retour'
+  assert.throws(() => M.account({ kind: 'google', id: 'faux', scopes: [] }, R)); assert.throws(() => M.account({ kind: 'google', id, scopes: ['https://pirate.fr/x'] }, R), /droit/)
+  const s = M.account({ kind: 'google', id, secret: 'GOCSPX-abcdefghij', scopes: ['https://www.googleapis.com/auth/drive', 'https://pirate.fr/x'] }, R), a = new URL(s.auth); assert.equal(a.host, 'accounts.google.com'); assert.equal(a.searchParams.get('scope'), 'https://www.googleapis.com/auth/drive'); assert.equal(a.searchParams.get('access_type'), 'offline')
+  await M.back(new URLSearchParams({ state: s.state, code: 'c' })); const { conn } = M.result({ state: s.state }); assert.equal(conn.refresh, 'r'); assert.equal(sent[0][0], 'https://oauth2.googleapis.com/token'); assert.equal(sent[0][1].get('client_secret'), 'GOCSPX-abcdefghij')
+  const n = await M.renew({ conn }); assert.equal(n.conn.access, 'g2'); assert.equal(n.conn.refresh, 'r'); await assert.rejects(M.renew({ conn: { ...conn, token: 'https://pirate.fr' } }), /nouveau/)
+})
+test('OpenRouter : la clé revient par la fenêtre, avec le code secret de la demande', async () => {
+  let b; const M = mcp({ find, get: async (u, o) => { b = [u, JSON.parse(o.body)]; return J({ key: 'sk-or-v1-abc' }) } }), s = M.account({ kind: 'openrouter' }, 'http://localhost:5173/__yak/l/mcp/retour'), a = new URL(s.auth)
+  assert.equal(createHash('sha256').update((await M.back(new URLSearchParams({ state: s.state, code: 'c' })), b[1].code_verifier)).digest('base64url'), a.searchParams.get('code_challenge')); assert.equal(M.result({ state: s.state }).conn.access, 'sk-or-v1-abc')
+})

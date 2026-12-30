@@ -1,14 +1,14 @@
 {
   "name": "yak",
   "private": true,
-  "version": "12.11.0",
+  "version": "12.28.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "demo": "vite --mode demo",
     "build": "tsc --noEmit && vite build",
     "build:demo": "vite build --mode demo --outDir dist-demo",
-    "test": "node --test tests/logic.test.ts tests/droits.test.ts tests/supabase.test.ts tests/audit9.test.ts tests/pieces.test.ts tests/calendrier.test.ts tests/ventes.test.ts tests/lecture.test.ts tests/agents.test.ts tests/contacts.test.ts tests/ia.test.ts tests/agenda.test.ts tests/societes.test.ts tests/outils.test.ts tests/lanceur.test.mjs tests/mcp.test.mjs tests/liens.test.ts tests/icone.test.mjs tests/icone2.test.ts tests/post.test.ts tests/mail.test.ts",
+    "test": "node --test tests/logic.test.ts tests/droits.test.ts tests/supabase.test.ts tests/audit9.test.ts tests/pieces.test.ts tests/calendrier.test.ts tests/ventes.test.ts tests/lecture.test.ts tests/agents.test.ts tests/contacts.test.ts tests/ia.test.ts tests/agenda.test.ts tests/societes.test.ts tests/outils.test.ts tests/lanceur.test.mjs tests/mcp.test.mjs tests/liens.test.ts tests/icone.test.mjs tests/icone2.test.ts tests/post.test.ts tests/mail.test.ts tests/societe.test.ts tests/devispdf.test.ts tests/google.test.ts tests/vue.test.ts tests/ops.test.ts tests/intelligence.test.ts tests/banque.test.ts tests/workflow.test.ts tests/clientele.test.ts tests/connexions.test.mjs tests/suite.test.ts tests/reponse.test.ts tests/joindre.test.mjs tests/themes.test.ts tests/dash.test.ts tests/bases.test.ts tests/promesse.test.ts tests/regles.test.ts",
     "configurer:supabase": "node scripts/configurer-supabase.mjs",
     "deploy:surveillance:supabase": "node -e \"for(const f of ['record.js','watch.js','check.js'])require('fs').copyFileSync('commun/'+f,'supabase/functions/surveillance/'+f)\" && npx supabase functions deploy surveillance",
     "poste": "node scripts/poste.mjs"

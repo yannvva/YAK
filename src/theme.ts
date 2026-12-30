@@ -1,245 +1,38 @@
 const KEY = 'yvpro-theme', PAL = 'yak-palette'
-/** Palettes : nom, famille, couleur des boutons, fond clair, fond sombre */
-export const PALETTES: Record<string, { name: string; group: string; btn: string; light: string[]; dark: string[] }> = {
- "orange": {
-  "name": "Atelier",
-  "group": "Classiques",
-  "btn": "#D64200",
-  "light": [
-   "#FFC9A0",
-   "#BFD4F5",
-   "#D9C8F2",
-   "#FFD9BC"
-  ],
-  "dark": [
-   "#5A2606",
-   "#0E2040",
-   "#26123A",
-   "#3A1A08"
-  ]
- },
- "mono": {
-  "name": "Noir et blanc",
-  "group": "Classiques",
-  "btn": "#2B2B30",
-  "light": [
-   "#FFFFFF",
-   "#E9E9EE",
-   "#F7F7F9",
-   "#E2E2E8"
-  ],
-  "dark": [
-   "#17171A",
-   "#0C0C0E",
-   "#1D1D21",
-   "#101013"
-  ]
- },
- "graphite": {
-  "name": "Graphite",
-  "group": "Classiques",
-  "btn": "#4A5568",
-  "light": [
-   "#D3DAE6",
-   "#E6E9EF",
-   "#C9D2E0",
-   "#EEF0F4"
-  ],
-  "dark": [
-   "#1C2430",
-   "#11161E",
-   "#242C3A",
-   "#0E1218"
-  ]
- },
- "ocean": {
-  "name": "Océan",
-  "group": "Classiques",
-  "btn": "#0A63BF",
-  "light": [
-   "#A9D3FF",
-   "#BDEBF0",
-   "#C5D3FA",
-   "#D6ECFF"
-  ],
-  "dark": [
-   "#072A52",
-   "#063A42",
-   "#101F4D",
-   "#04213D"
-  ]
- },
- "joker": {
-  "name": "Joker",
-  "group": "Héros",
-  "btn": "#6B2FB3",
-  "light": [
-   "#CDB4F6",
-   "#B5ECB9",
-   "#E0CCFA",
-   "#CDF2AE"
-  ],
-  "dark": [
-   "#341166",
-   "#0C4420",
-   "#43136F",
-   "#134D1B"
-  ]
- },
- "toile": {
-  "name": "Rouge et bleu",
-  "group": "Héros",
-  "btn": "#C2182E",
-  "light": [
-   "#FFB3B8",
-   "#AFC8FF",
-   "#FFD0CC",
-   "#BFD0FA"
-  ],
-  "dark": [
-   "#5C0A17",
-   "#0A2160",
-   "#460914",
-   "#0D1C4A"
-  ]
- },
- "nuit": {
-  "name": "Nuit et or",
-  "group": "Héros",
-  "btn": "#7F5D00",
-  "light": [
-   "#FFE394",
-   "#D5D9E3",
-   "#FFEFC2",
-   "#C6CCDA"
-  ],
-  "dark": [
-   "#3B2D00",
-   "#12151D",
-   "#2B2200",
-   "#0B0D13"
-  ]
- },
- "armure": {
-  "name": "Rouge et or",
-  "group": "Héros",
-  "btn": "#A3201D",
-  "light": [
-   "#FFC0A8",
-   "#FFE08F",
-   "#FFD0BE",
-   "#FFEBB5"
-  ],
-  "dark": [
-   "#54100E",
-   "#463300",
-   "#3D0B0A",
-   "#3A2600"
-  ]
- },
- "emeraude": {
-  "name": "Vert et violet",
-  "group": "Héros",
-  "btn": "#1B7836",
-  "light": [
-   "#B4EFBE",
-   "#DACBF8",
-   "#D2F5C2",
-   "#E9DEFB"
-  ],
-  "dark": [
-   "#0B4420",
-   "#2C1454",
-   "#0F3A16",
-   "#210E42"
-  ]
- },
- "foudre": {
-  "name": "Éclair",
-  "group": "Héros",
-  "btn": "#2449C8",
-  "light": [
-   "#B9CBFF",
-   "#FFE68A",
-   "#CFDBFF",
-   "#FFF0B8"
-  ],
-  "dark": [
-   "#0E1F66",
-   "#443600",
-   "#122A7A",
-   "#2E2500"
-  ]
- },
- "rose": {
-  "name": "Rose poudré",
-  "group": "Doux",
-  "btn": "#B8286B",
-  "light": [
-   "#FFC4DC",
-   "#E6D0F8",
-   "#FFD9E4",
-   "#FBE0F0"
-  ],
-  "dark": [
-   "#54102F",
-   "#2C1240",
-   "#430D27",
-   "#350F2A"
-  ]
- },
- "lavande": {
-  "name": "Lavande",
-  "group": "Doux",
-  "btn": "#6350BE",
-  "light": [
-   "#D4CCFB",
-   "#CBDDFB",
-   "#E6DAFB",
-   "#DDD9FC"
-  ],
-  "dark": [
-   "#251C57",
-   "#12264A",
-   "#331C54",
-   "#1C1744"
-  ]
- },
- "menthe": {
-  "name": "Menthe",
-  "group": "Doux",
-  "btn": "#0B7670",
-  "light": [
-   "#B1ECE3",
-   "#CDE9C5",
-   "#C3E7F2",
-   "#D8F3EC"
-  ],
-  "dark": [
-   "#06403C",
-   "#143A16",
-   "#06303F",
-   "#0A332F"
-  ]
- },
- "sable": {
-  "name": "Sable",
-  "group": "Doux",
-  "btn": "#86572A",
-  "light": [
-   "#F0D9BD",
-   "#E3DFC9",
-   "#F5E3D0",
-   "#E9D8C6"
-  ],
-  "dark": [
-   "#3C2610",
-   "#2B2816",
-   "#45280F",
-   "#2D1D0E"
-  ]
- }
-}
+type Pal = { name: string; sub: string; group: string; /** bouton en clair, bouton en sombre, seconde couleur */ c: [string, string, string] }
+const pal = (group: string, l: Record<string, [string, string, string, string, string]>) => Object.fromEntries(Object.entries(l).map(([k, [name, sub, a, b, s]]) => [k, { name, sub, group, c: [a, b, s] } as Pal]))
+/** Uniquement des couleurs : aucune image, aucun logo */
+export const PALETTES: Record<string, Pal> = {
+  ...pal('Classiques', {
+    orange: ['Atelier', 'Orange YAK', '#D64200', '#D64200', '#F5A623'], mono: ['Noir et blanc', 'Neutre', '#1D1D1F', '#E8E8ED', '#8E8E93'], graphite: ['Graphite', 'Gris bleuté', '#46536A', '#8FA3C4', '#A9B8D0'],
+    ocean: ['Océan', 'Bleu et lagon', '#0A63BF', '#2F8FF0', '#19C2C9'], foret: ['Forêt', 'Vert profond et mousse', '#1F6B45', '#3FA873', '#A8C256'], bordeaux: ['Bordeaux', 'Vin et cuivre', '#7E1F3A', '#C24A6B', '#D08A5B'] }),
+  ...pal('Héros et méchants', {
+    joker: ['Joker', 'Violet et vert acide', '#6B2FB3', '#9A5BEA', '#6CD13A'], armure: ['Iron Man', 'Rouge et or', '#A9141C', '#D3222B', '#F5B92E'], toile: ['Spider-Man', 'Rouge et bleu', '#CC1526', '#E02A3A', '#2A5BD7'],
+    nuit: ['Batman', 'Noir et jaune', '#1C1D21', '#FFD21F', '#F2BE00'], emeraude: ['Hulk', 'Vert et violet', '#22792F', '#55BF4A', '#7A3FC0'], foudre: ['Superman', 'Bleu, rouge et jaune', '#1549B8', '#2F68E0', '#E3262E'],
+    captain: ['Captain America', 'Marine et rouge', '#1D3F7A', '#3F6DBF', '#D8303A'], deadpool: ['Deadpool', 'Rouge et noir', '#A5101A', '#DB2430', '#2B2B2E'], wolverine: ['Wolverine', 'Jaune et bleu', '#1B4FA0', '#FFCB1F', '#F6B500'],
+    panther: ['Black Panther', 'Violet et argent', '#3E2C73', '#8D73E6', '#B7BCCB'], harley: ['Harley Quinn', 'Rose et turquoise', '#C41E5C', '#F0508C', '#25B7D3'], venom: ['Venom', 'Noir et blanc os', '#17181B', '#E9ECE4', '#7B8794'],
+    thanos: ['Thanos', 'Violet et or', '#5A3A8C', '#A07AD9', '#D9A528'] }),
+  ...pal('Films et séries', {
+    shrek: ['Shrek', 'Vert marais et terre', '#4C7311', '#9CC22C', '#8A5A2B'], matrix: ['Matrix', 'Vert terminal', '#0B6B2C', '#2BE36A', '#8FE8A8'], jedi: ['Jedi', 'Sabre bleu et sable', '#1668B5', '#4DB5FF', '#C9A878'], sith: ['Sith', 'Noir et sabre rouge', '#1B1B1E', '#FF3B3B', '#E01B1B'],
+    dune: ['Dune', 'Épice et sable', '#A84E12', '#EE8A3C', '#D9B27A'], pandora: ['Avatar', 'Bleu et vert lumineux', '#0F5FA8', '#22B8E6', '#3EDC9B'], barbie: ['Barbie', 'Rose franc', '#C9146B', '#FF5FA8', '#FFB3D3'], minions: ['Minions', 'Jaune et jean', '#2C5C94', '#FFD93B', '#F4C300'],
+    lion: ['Gryffondor', 'Rouge et or', '#7D1220', '#C23343', '#D9A32B'], serpent: ['Serpentard', 'Vert et argent', '#16573A', '#3BA274', '#AEB8BD'], casa: ['La Casa de Papel', 'Rouge combinaison', '#B51420', '#D92A36', '#C9B9A4'] }),
+  ...pal('Manga et jeux', {
+    dragon: ['Dragon Ball', 'Orange et bleu', '#C94A00', '#FF8A1F', '#1F5FC4'], ninja: ['Naruto', 'Orange et noir', '#C24E00', '#FF7F11', '#2B2B30'], paille: ['One Piece', 'Rouge et chapeau de paille', '#BF1E2A', '#E8434E', '#EBC15A'], pika: ['Pikachu', 'Jaune et rouge', '#7A5600', '#FFD633', '#E23B2E'],
+    plombier: ['Mario', 'Rouge et salopette', '#C8161D', '#DD2A33', '#1F62C9'], triforce: ['Zelda', 'Vert et or', '#2B6B2E', '#5DBB5A', '#D7AE3A'], sonic: ['Sonic', 'Bleu et rouge', '#0F4FC4', '#3E83FF', '#E5282F'], tortues: ['Tortues Ninja', 'Vert et orange', '#2C7033', '#5FBE5A', '#F0801F'] }),
+  ...pal('Doux', {
+    rose: ['Rose poudré', 'Rose et lilas', '#B8286B', '#F07CAE', '#C9A5EA'], lavande: ['Lavande', 'Violet clair', '#6350BE', '#A596F2', '#9CC3F5'], menthe: ['Menthe', 'Vert d’eau', '#0B7670', '#3CC4BA', '#A5DB9A'], sable: ['Sable', 'Brun et lin', '#86572A', '#D3A06B', '#D8CDA8'], peche: ['Pêche', 'Corail et crème', '#B8452F', '#FF937A', '#FFCFA3'] }) }
+
+const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+const hex = (c: number[]) => '#' + c.map(x => Math.round(x).toString(16).padStart(2, '0')).join('')
+const lum = (h: string) => { const [r, g, b] = rgb(h).map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4 }); return .2126 * r + .7152 * g + .0722 * b }
+export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05) }
+/** Texte posé sur la couleur */
+export const onColor = (c: string) => contrast(c, '#FFFFFF') >= 4.5 ? '#FFFFFF' : contrast(c, '#111114') >= 4.5 ? '#111114' : '#FFFFFF'
+/** La même couleur, foncée ou éclaircie jusqu'à se lire sur le fond */
+export function readable(c: string, on: string, min: number) { const to = lum(on) > .4 ? 0 : 255, a = rgb(c); for (let t = 0; t <= 1; t += .04) { const h = hex(a.map(x => x + (to - x) * t)); if (contrast(h, on) >= min) return h } return to ? '#FFFFFF' : '#000000' }
+const grey = (h: string) => { const c = rgb(h); return Math.max(...c) - Math.min(...c) < 14 }
+export function paletteVars(k: string): Record<string, string> { const [a, b, s] = PALETTES[k].c; return { '--L': a, '--Lon': onColor(a), '--Lt': readable(a, '#F2ECEA', 7.2), '--Lw': grey(a) && !grey(s) ? s : a, '--D': b, '--Don': onColor(b), '--Dt': readable(b, '#2A292C', 6), '--Dw': grey(b) && !grey(s) ? s : b, '--S': s } }
+
 export const readTheme = () => { try { return localStorage.getItem(KEY) ?? 'auto' } catch { return 'auto' } }
 export function applyTheme(t: string) {
   if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t
@@ -247,7 +40,7 @@ export function applyTheme(t: string) {
 }
 export const readPalette = () => { try { const p = localStorage.getItem(PAL) ?? ''; return p in PALETTES ? p : 'orange' } catch { return 'orange' } }
 export function applyPalette(p: string) {
-  if (p === 'orange') delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = p
+  const e = document.documentElement; e.dataset.palette = p; for (const [k, v] of Object.entries(paletteVars(p))) e.style.setProperty(k, v)
   try { localStorage.setItem(PAL, p) } catch { /* choix gardé pour cette visite seulement */ }
 }
 

@@ -50,3 +50,18 @@ test('service prêt : réglages publics seulement, dossier fermé, autre site re
   const home = await get('/'); assert.equal(home.s, 200); assert.match(home.b, /__YAK=/); assert.ok(!home.b.includes('"</script>"')); assert.equal((await get('/../secret.txt')).s, 403); assert.equal((await get('/%2e%2e/secret.txt')).s, 403); assert.equal((await get('/', { host: 'mechant.fr' })).s, 403)
   assert.equal((await get('/__yak/lanceur')).s, 403); assert.equal((await get('/__yak/lanceur', { 'sec-fetch-site': 'same-origin' })).s, 200); assert.equal((await get('/__yak/arret', {}, 'POST')).s, 403); assert.equal((await get('/__yak/arret', { authorization: 'Bearer jeton' }, 'POST')).s, 200); await new Promise(ok => setTimeout(ok, 120)); assert.equal(stopped, 1); s.close()
 })
+
+import { gitLogin } from '../lanceur/lanceur.mjs'
+import { EventEmitter } from 'node:events'
+test('GitHub : seul un vrai accès GitHub est repris de Git', async () => {
+  const fake = out => () => { const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stdin = Object.assign(new EventEmitter(), { end() { setTimeout(() => { p.stdout.emit('data', out); p.emit('close') }) } }); p.kill = () => {}; return p }
+  assert.deepEqual(await gitLogin(fake('protocol=https\nusername=y\npassword=gho_abc123\n')), { key: 'gho_abc123' }); await assert.rejects(gitLogin(fake('password=motdepasse\n')), /pas donné/)
+})
+import { guessMail } from '../lanceur/lanceur.mjs'
+import { checkCall } from '../commun/mail.js'
+test('boîte mail : serveurs trouvés par le domaine, ports sûrs seulement', async () => {
+  const dns = (mx, srv = {}) => ({ resolveMx: async () => mx ? [{ exchange: mx, priority: 1 }] : Promise.reject(new Error('x')), resolveSrv: async n => srv[n.split('.').slice(0, 2).join('.')] ?? [] })
+  const g = (mx, srv) => guessMail({ domain: 'rytu.fr' }, dns(mx, srv)); assert.equal((await g('mx1.mail.ovh.net')).host, 'ssl0.ovh.net'); assert.equal((await g('aspmx.l.google.com')).host, 'imap.gmail.com'); assert.equal((await g('rytu-fr.mail.protection.outlook.com')).ms, true); assert.deepEqual(await g(null), { none: true })
+  const o = await g('mail.rytu.fr'); assert.equal(o.host, 'mail.rytu.fr'); assert.equal(o.sure, false); assert.equal((await g('mx.x.fr', { '_imaps._tcp': [{ name: 'imap.x.fr' }] })).host, 'imap.x.fr'); await assert.rejects(guessMail({ domain: '../x' }, dns()))
+  const c = p => checkCall({ op: 'test', host: 'a.fr', port: p, user: 'a', pass: 'b' }); assert.equal(c(993), undefined); assert.equal(c(143), undefined); assert.ok(c(25))
+})

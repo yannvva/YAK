@@ -18,7 +18,7 @@ export function pieceTotals(i: Pick<Item, 'lines' | 'regime'>) {
 /** Numéro suivant, sans trou, par société, par type et par année : F-2026-004. Les factures déjà notées dans Argent comptent aussi. */
 export function nextNumber(d: Pick<Data, 'items' | 'money' | 'projects'>, k: PieceKind, year: string, projectId?: string) {
   const co = (id?: string) => d.projects.find(p => p.id === id)?.companyId ?? '', me = co(projectId), mine = (x: { projectId?: string }) => co(x.projectId) === me
-  const re = new RegExp(`^${PK[k].letter}-${year}-(\\d+)$`), n = [...d.items.filter(i => i.type === 'piece' && mine(i)).map(i => i.ref), ...d.money.filter(mine).map(m => m.ref)].flatMap(r => { const m = r?.match(re); return m ? [+m[1]] : [] })
+  const re = new RegExp(`^${PK[k].letter}-${year}-(\\d+)$`), n = [...d.items.filter(i => i.type === 'piece' && !i.got && mine(i)).map(i => i.ref), ...d.money.filter(mine).map(m => m.ref)].flatMap(r => { const m = r?.match(re); return m ? [+m[1]] : [] })
   return `${PK[k].letter}-${year}-${String(Math.max(0, ...n) + 1).padStart(3, '0')}`
 }
 /** Ce qui manque avant l'envoi */

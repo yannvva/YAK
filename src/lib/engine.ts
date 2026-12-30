@@ -19,7 +19,7 @@ export async function rescue<T>(chain: Link[], run: (l: Link, last: boolean) => 
   catch (e) { if (o.signal?.aborted) throw e; err = e; const why = (e as Error).message; o.seen?.(x, why); const k = skipped.findIndex(s => s.name === x.name); if (k >= 0) skipped.splice(k, 1); skipped.push({ name: x.name, why }) }
   throw l.length > 1 ? Object.assign(new Error(`Aucune IA ne répond. ${skipped.map(s => `${s.name} : ${s.why}`).join(' ')}`), { use: (err as { use?: unknown })?.use }) : err ?? new Error('Aucune IA reliée')
 }
-const sum = (a: NonNullable<Turn['use']>, b: NonNullable<Turn['use']>) => ({ model: b.model, input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output, cost: a.cost === null || b.cost === null ? a.cost ?? b.cost : a.cost + b.cost })
+export const sum = (a: NonNullable<Turn['use']>, b: NonNullable<Turn['use']>) => ({ model: b.model, input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output, cost: a.cost === null || b.cost === null ? a.cost ?? b.cost : a.cost + b.cost })
 /** L'agent peut demander ce qui lui manque : YAK cherche, puis le lui rend. Quatre recherches au plus. */
 export async function think(q: Ask, call: (q: Ask) => Promise<Answer>, look: (need: string[]) => Promise<string>, step?: (need: string[]) => void): Promise<Answer & { looked: string[] }> {
   let use: Answer['use'] | undefined; const looked: string[] = []; let turns = q.turns

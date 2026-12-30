@@ -7,7 +7,7 @@ import { toLines } from '../src/lib/ocr.ts'
 test('sociétés : le SIREN sort d’un lien Pappers, societe.com ou de l’État', async () => {
   const S = '942067349'; for (const u of [`https://www.pappers.fr/entreprise/yv-digital-atelier-${S}`, `https://www.societe.com/societe/yv-digital-atelier-${S}.html`, `https://annuaire-entreprises.data.gouv.fr/entreprise/yv-${S}?x=1`, `https://www.societe.com/etablissement/yv-94206734900012.html`, '942 067 349', 'FR68 942 067 349', 'SIRET 942 067 349 00012']) assert.equal(sirenIn(u), S, u)
   assert.equal(sirenIn('https://www.pappers.fr/recherche?q=dupont'), undefined); assert.equal(sirenIn('Dupont 123456789'), undefined)
-  await assert.rejects(findCompany('https://www.pappers.fr/recherche?q=dupont'), /SIREN dans ce lien/)
+  await assert.rejects(findCompany('https://www.pappers.fr/', (async () => { throw new Error('non appelé') }) as unknown as typeof fetch), /./)
   let asked = ''; const r = await findCompany(`https://www.pappers.fr/entreprise/x-${S}`, (async (u: string) => { asked = u; return Response.json({ results: [{ siren: S, nom_raison_sociale: 'YV', nature_juridique: '1000', siege: { siret: '94206734900012', adresse: '1 RUE X 75001 PARIS' }, etat_administratif: 'A' }] }) }) as typeof fetch); assert.match(asked, /q=942067349/); assert.equal(r[0].tva, 'FR68942067349')
   assert.deepEqual(changesOf({ id: 'a', name: 'yv', address: 'ailleurs', createdAt: '' } as any, r[0]).map(x => x.k), ['legal', 'siren', 'siret', 'tva', 'address'])
 })

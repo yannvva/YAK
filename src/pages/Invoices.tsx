@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Copy, Mail, Plus, Send } from 'lucide-react'
+import { piecePdf } from '../joindre'
+import { localToken } from '../lib/local'
 import { newId, useApp } from '../ctx'
 import { day, Empty, eur, Modal, Tag, when, type Filter, type Forms } from '../ui'
 import { chaseText, dueOf, lateDays, openBills, signOf, sumOf } from '../lib/invoice'
@@ -33,7 +35,9 @@ export function Bills({ forms, projectId, filter }: { forms: Forms; projectId?: 
 export function Chase({ m, onClose }: { m: Money; onClose(): void }) {
   const { data, patch, setDraft, go } = useApp(), copy = useCopy(), first = chaseText(m, signOf(data, m), today())
   const [body, setBody] = useState(first.body), [subject, setSubject] = useState(first.subject), to = data.contacts.find(c => c.email && m.who && fold(c.name) === fold(m.who))?.email ?? ''
+  const piece = m.id.startsWith('pc-') ? data.items.find(i => i.id === m.id.slice(3)) : undefined, [busy, setBusy] = useState(false), co = data.companies.find(c => c.id === data.projects.find(p => p.id === m.projectId)?.companyId) ?? (data.companies.length === 1 ? data.companies[0] : undefined)
+  const joined = async () => { if (!piece || !localToken()) return []; setBusy(true); try { return [await piecePdf(piece, co)] } catch { return [] } finally { setBusy(false) } }
   const done = () => { patch('money', m.id, { chased: today() }, 'Relance notée'); onClose() }
   return <Modal guard icon={Send} title="Relancer le client" sub={`${m.label}, ${eur(m.amount)}`} wide onClose={onClose}><div className="body"><p className="quiet mto">{to ? `Pour ${to}.` : 'Aucune adresse e-mail : ajoute un contact au même nom que le client.'}</p><div className="field"><label htmlFor="chs">Objet</label><input id="chs" value={subject} onChange={e => setSubject(e.target.value)} /></div><textarea aria-label="Message de relance" rows={12} value={body} onChange={e => setBody(e.target.value)} /></div>
-    <footer><button className="btn ghost" onClick={() => copy(body, 'Message')}><Copy size={16} />Copier</button><a className="btn ghost" href={`mailto:${encodeURIComponent(to).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}><Mail size={16} aria-hidden />Ma messagerie</a><button className="btn ghost" onClick={() => { setDraft({ bill: m.id, to, subject, text: body, projectId: m.projectId }); go('mail'); onClose() }}><Send size={16} />Écrire dans YAK</button><button className="btn" onClick={done}>C’est envoyé</button></footer></Modal>
+    <footer><button className="btn ghost" onClick={() => copy(body, 'Message')}><Copy size={16} />Copier</button><a className="btn ghost" href={`mailto:${encodeURIComponent(to).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}><Mail size={16} aria-hidden />Ma messagerie</a><button className="btn ghost" disabled={busy} onClick={async () => { setDraft({ files: await joined(), bill: m.id, to, subject, text: body, projectId: m.projectId }); go('mail'); onClose() }}><Send size={16} />{busy ? 'Facture en PDF…' : piece ? 'Envoyer avec la facture' : 'Écrire dans YAK'}</button><button className="btn" onClick={done}>C’est envoyé</button></footer></Modal>
 }

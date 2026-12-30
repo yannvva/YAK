@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react'
-import { blocks, spans } from './lib/makefile'
+import { blocks, spans } from './lib/blocs'
 import { hostOf, safeUrl } from './lib/logic'
 
 /** Adresses web cliquables ; un lien écrit [texte](adresse) montre toujours où il mène */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Keyboard } from 'lucide-react'
 import { useApp } from './ctx'
-import { Modal } from './ui'
+import { Modal, useMedia } from './ui'
 import { PLACES } from './lib/wise'
 import { PAGES, type Data, type Page, type Project } from './types'
 import { Select } from './select'
@@ -17,9 +17,9 @@ export function titleOf(r: string, d: Data): { title: string; sub?: string; p?: 
 }
 /** D'un dossier vers la page générale, et de la page générale vers un dossier, sans repasser par le menu */
 export function Jump({ page, id, sub }: { page: string; id?: string; sub?: string }) {
-  const { data, go, access, view } = useApp(), inside = page === 'projet', cur = inside ? (sub ?? 'apercu') as Page : PLACES.find(x => x[0] === page && x[1])?.[1], all = inside ? PLACES.find(x => x[1] === cur && x[0] && !x[0].includes('/')) : undefined
+  const { data, go, access, view } = useApp(), small = useMedia('(max-width:620px)'), inside = page === 'projet', cur = inside ? (sub ?? 'apercu') as Page : PLACES.find(x => x[0] === page && x[1])?.[1], all = inside ? PLACES.find(x => x[1] === cur && x[0] && !x[0].includes('/')) : undefined
   const l = useMemo(() => [...data.projects].filter(p => !cur || cur === 'apercu' || (access(p.id).pages?.includes(cur) ?? true)).sort((a, b) => a.name.localeCompare(b.name)), [data.projects, cur]); if (view || !cur || l.length < (inside ? 2 : 1)) return null
-  return <div className="jump"><Select className="slim" aria-label={inside ? 'Changer de projet, même page' : 'Voir cette page dans un projet'} value={inside ? id ?? '' : ''} onChange={e => { if (e.target.value === '*' && all) go(all[0]); else if (e.target.value && e.target.value !== id) go(`projet/${e.target.value}${cur === 'apercu' ? '' : '/' + cur}`) }}>{!inside && <option value="">Ouvrir dans un projet</option>}{all && !data.projects.find(p => p.id === id)?.by && <option value="*">Tous les projets</option>}{l.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
+  return <div className="jump"><Select className="slim" aria-label={inside ? 'Changer de projet, même page' : 'Voir cette page dans un projet'} value={inside ? id ?? '' : ''} onChange={e => { if (e.target.value === '*' && all) go(all[0]); else if (e.target.value && e.target.value !== id) go(`projet/${e.target.value}${cur === 'apercu' ? '' : '/' + cur}`) }}>{!inside && <option value="">{small ? 'Projet' : 'Ouvrir dans un projet'}</option>}{all && !data.projects.find(p => p.id === id)?.by && <option value="*">Tous les projets</option>}{l.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
 }
 /** Raccourcis « g puis une lettre », comme dans les outils professionnels */
 const KEYS: [string, string, string][] = [['d', 'dashboard', 'Dashboard'], ['p', 'accueil', 'Projets'], ['t', 'taches', 'Tâches'], ['c', 'calendrier', 'Calendrier'], ['a', 'argent', 'Argent'], ['m', 'mail', 'Mail'], ['k', 'coffre', 'Accès et clés'], ['r', 'reseaux', 'Réseaux sociaux'], ['o', 'contacts', 'Contacts'], ['v', 'devis', 'Devis et factures'], ['f', 'documents', 'Documents'], ['i', 'ia', 'Intelligence IA'], ['e', 'flux', 'Automatisations'], ['s', 'surveillance', 'Surveillance'], ['h', 'historique', 'Historique']]

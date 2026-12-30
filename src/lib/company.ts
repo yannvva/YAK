@@ -17,7 +17,7 @@ const NAFS: Record<string, string> = { '01': 'Agriculture et élevage', '10': 'I
 export const nafLabel = (naf?: string) => naf ? NAFS[naf.slice(0, 2)] : undefined
 /** Type de dossier le plus proche de l'activité */
 export const kindOfNaf = (naf?: string): Kind => { const d = naf?.slice(0, 2) ?? ''; return /^4[123]$|^71$/.test(d) ? 'btp' : /^4[67]$/.test(d) ? 'boutique' : /^(58|62|63)$/.test(d) ? 'app' : 'autre' }
-export type Found = Partial<Company> & { name: string; siren: string; /** montrés, pas enregistrés */ activity?: string; staff?: string; sites?: number; heads?: { name: string; role: string }[]; money?: { year: string; ca?: number; net?: number }[]; marks?: string[]; /** la personne a masqué son nom au registre */ hidden?: boolean }
+export type Found = Partial<Company> & { name: string; siren: string; /** montrés, pas enregistrés */ activity?: string; staff?: string; sites?: number; heads?: { name: string; role: string }[]; money?: { year: string; ca?: number; net?: number }[]; marks?: string[]; /** la personne a masqué son nom au registre */ hidden?: boolean; /** site d'où vient le numéro */ web?: string }
 /** Champs du registre qui diffèrent de la fiche : [champ, ancien, nouveau] */
 const DIFF: [keyof Company, string][] = [['name', 'Nom'], ['legal', 'Forme'], ['siren', 'SIREN'], ['siret', 'SIRET du siège'], ['tva', 'N° de TVA'], ['address', 'Siège'], ['manager', 'Dirigeant'], ['naf', 'Code activité'], ['created', 'Créée le']]
 export const changesOf = (c: Company, f: Found) => DIFF.flatMap(([k, l]) => { const n = f[k], o = c[k]; return n && String(n).toLowerCase().replace(/\W/g, '') !== String(o ?? '').toLowerCase().replace(/\W/g, '') ? [{ k, l, was: o as string | undefined, now: n as string }] : [] })
@@ -28,11 +28,34 @@ export function sirenIn(s: string): string | undefined {
 }
 /** Lien d'une fiche société, et non d'un site */
 export const registry = (s: string) => /(pappers\.fr|societe\.com|annuaire-entreprises\.data\.gouv\.fr|infogreffe\.fr|verif\.com|bodacc\.fr|manageo\.fr|societeinfo\.com)/i.test(s)
-const isLink = (s: string) => /^(https?:\/\/|www\.)|\.(fr|com|net|gouv\.fr)(\/|$)/i.test(s.trim())
+export const isLink = (s: string) => /^(https?:\/\/|www\.)\S+$|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(fr|com|net|org|eu|io|co|shop|store|app|dev|paris|pro|info|biz|tv|me|online|site|be|ch)(\/\S*)?$/i.test(s.trim())
+/** Nom écrit dans un lien d'annuaire sans numéro : « recherche?q=dcr+design », « /entreprise/dcr-design » */
+export function nameInLink(s: string): string | undefined {
+  try { const u = new URL(/^https?:/i.test(s.trim()) ? s.trim() : 'https://' + s.trim()), q = ['q', 'champs', 'terme', 'search', 'denomination'].map(k => u.searchParams.get(k)).find(Boolean); if (q) return q.trim(); const slug = u.pathname.split('/').filter(x => /[a-z]{3}/i.test(x) && !/^(entreprise|societe|etablissement|recherche|dirigeant|cgi-bin|search|fr)$/i.test(x)).at(-1); return slug?.replace(/\.\w+$/, '').replace(/[-_+]/g, ' ').replace(/\d+/g, '').trim() || undefined } catch { return }
+}
+/** OVH, hébergeur cité sur des milliers de sites */
+const HOSTS = new Set(['424761419'])
+/** Numéros SIREN d'une page, du plus probable au moins probable : éditeur d'abord, hébergeur écarté */
+export function sirensOf(text: string): string[] {
+  const n = new Map<string, number>(); for (const m of text.matchAll(/(?<![\d])(?:FR\s?\d{2}\s?)?(\d{3}[ .\u00a0\u202f]?\d{3}[ .\u00a0\u202f]?\d{3}(?:[ .\u00a0\u202f]?\d{5})?)(?![\d])/g)) {
+    const id = cleanId(m[1]); if (!luhn(id)) continue; const s = id.slice(0, 9), before = text.slice(Math.max(0, m.index - 160), m.index).toLowerCase(), near = text.slice(Math.max(0, m.index - 45), m.index + m[0].length + 25).toLowerCase(); if (!/sire[nt]|r\.?c\.?s|immatricul|tva|registre du commerce|capital/.test(near) || HOSTS.has(s)) continue
+    n.set(s, (n.get(s) ?? 0) + (/h[ée]berg/.test(before) ? -3 : 2) + (/[ée]dit|propri[ée]t|soci[ée]t[ée]|responsable|vendeur/.test(before) ? 2 : 0)) }
+  return [...n].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0])
+}
+type PageLike = { url: string; title: string; text: string; foot?: string; links: { url: string; text: string }[] }
+const LEGALP = /mention|l[ée]gal|legal|cgv|cgu|conditions|confidential|privacy|imprint|a-propos|about|qui-sommes/i
+/** Société d'un site : accueil, mentions légales et conditions de vente, puis le registre. Rien n'est deviné : sans numéro, la recherche se fait par le nom et tu choisis. */
+export async function companyOfSite(url: string, read: (u: string) => Promise<PageLike>, step: (s: string) => void = () => {}): Promise<{ siren?: string; name?: string; site: string }> {
+  const u = new URL(/^https?:/i.test(url.trim()) ? url.trim() : 'https://' + url.trim()), site = u.origin; step('Lecture du site'); const home = await read(u.href), all = (p: PageLike) => sirensOf(`${p.text}\n${p.foot ?? ''}`), first = all(home); if (first.length) return { siren: first[0], site }
+  const host = u.hostname.replace(/^www\./, ''), same = home.links.filter(l => { try { return new URL(l.url).hostname.replace(/^www\./, '') === host && LEGALP.test(l.url + ' ' + l.text) } catch { return false } }).map(l => l.url.split('#')[0]), rank = (x: string) => /mention|legal/i.test(x) ? 0 : /cgv|vente/i.test(x) ? 1 : 2
+  const list = [...new Set([...same.sort((a, b) => rank(a) - rank(b)), ...['/mentions-legales', '/cgv', '/legal', '/policies/legal-notice', '/conditions-generales-de-vente'].map(p => site + p)])].slice(0, 8); step('Lecture des mentions légales')
+  for (let i = 0; i < list.length; i += 3) { const r = await Promise.all(list.slice(i, i + 3).map(x => read(x).then(all, () => [] as string[]))), hit = r.find(x => x.length); if (hit) return { siren: hit[0], site } }
+  const label = host.split('.').at(-2) ?? host; return { name: label.replace(/-/g, ' '), site }
+}
 /** Annuaire public des entreprises (État), sans clé */
 export async function findCompany(q0: string, f: typeof fetch = fetch): Promise<Found[]> {
-  const id = sirenIn(q0); if (!id && isLink(q0)) throw new Error('Je ne trouve pas de numéro SIREN dans ce lien. Ouvre la fiche de la société, puis copie l’adresse de cette page.')
-  const q = id ?? q0
+  const id = sirenIn(q0); const inLink = !id && registry(q0) && isLink(q0) ? nameInLink(q0) : undefined; if (!id && !inLink && isLink(q0)) throw new Error('Je ne trouve pas de société dans ce lien. Écris son nom ou son SIREN.')
+  const q = id ?? inLink ?? q0
   let r: Response
   try { r = await f('https://recherche-entreprises.api.gouv.fr/search?' + new URLSearchParams({ q, per_page: '8' }), { signal: AbortSignal.timeout(12_000) }) } catch { throw new Error('L’annuaire des entreprises ne répond pas. Remplis la fiche à la main.') }
   if (r.status === 429) throw new Error('Trop de recherches d’affilée. Réessaie dans quelques secondes.')
@@ -60,6 +83,6 @@ export async function notices(siren: string, f: typeof fetch = fetch): Promise<{
   return { list, total: j.total_count ?? list.length, capital, rcs }
 }
 /** Fiche société à enregistrer, sans les informations seulement montrées */
-export const toCompany = (f: Found, id: string, at: string): Company => { const { activity: _a, staff: _s, sites: _n, heads: _h, money: _m, marks: _k, hidden: _i, ...x } = f; return { ...Object.fromEntries(Object.entries(x).filter(e => e[1] !== undefined && e[1] !== '')), name: f.name, id, createdAt: at } }
+export const toCompany = (f: Found, id: string, at: string): Company => { const { activity: _a, staff: _s, sites: _n, heads: _h, money: _m, marks: _k, hidden: _i, web: _w, ...x } = f; return { ...Object.fromEntries(Object.entries(x).filter(e => e[1] !== undefined && e[1] !== '')), name: f.name, id, createdAt: at } }
 /** Un nom d'enseigne lisible : « DCR DESIGN SAS » devient « DCR Design » */
 export const niceName = (s: string) => s.replace(/\s+\((.*)\)$/, '').replace(/\s+(SASU?|SARL|EURL|SCI|SA|EI)\.?$/i, '').split(' ').map(w => w.length > 3 && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w).join(' ').trim()

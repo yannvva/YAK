@@ -33,7 +33,7 @@ export function useOpenEvent(forms: Forms) {
     if (e.kind === 'doc') { const x = data.docs.find(x => x.id === e.id); if (x) forms.edit('docs', x); return }
     if (e.kind === 'kbis') { const c = data.companies.find(x => x.id === e.id); if (c) forms.edit('companies', c); return }
     if (e.kind === 'secret') return go(e.projectId ? `projet/${e.projectId}/acces` : 'coffre')
-    if (e.kind === 'chantier' || e.kind === 'achat' || e.kind === 'backup' || e.kind === 'post' || e.kind === 'rdv' || e.kind === 'materiel') { const i = data.items.find(x => x.id === e.id); if (i) forms.edit(i.type, i); return }
+    if (e.kind === 'chantier' || e.kind === 'achat' || e.kind === 'backup' || e.kind === 'post' || e.kind === 'rdv' || e.kind === 'materiel') { const i = data.items.find(x => x.id === e.id); if (i) forms.edit(i.type as never, i); return }
     const coll = e.kind === 'deadline' ? 'deadlines' : e.kind === 'task' ? 'tasks' : 'money'
     const item = (data[coll] as { id: string }[]).find(x => x.id === e.id)
     if (item) forms.edit(coll, item)

@@ -10,7 +10,7 @@ import { local, localToken } from '../lib/local'
 import { seal } from '../lib/vault'
 import { SERVICES } from '../lib/access'
 import { ago, hostOf, safeUrl } from '../lib/logic'
-import { keyOf, MCPS, type Conn, type McpService } from '../lib/mcp'
+import { keyOf, MCPS, MORE_MCP, type Conn, type McpService } from '../lib/mcp'
 import type { Secret } from '../types'
 
 const brand = (host: string) => function Brand({ size = 20 }: { size?: number | string }) { return <ServiceIcon host={host} icon={Globe} size={Number(size)} /> } as unknown as typeof Globe
@@ -19,10 +19,11 @@ export function useAccount(host: string, name: string, url: string) {
   const { data, vault, save } = useApp(), rows = data.secrets.filter(s => (s.type ?? 'login') === 'login'), clear = useClear(rows), found = rows.find(s => { const h = hostOf(clear[s.id]?.url); return h && host && (h === host || h.endsWith('.' + host)) }), c = found && clear[found.id]
   return { login: c?.login ?? '', pass: c?.password ?? '', async keep(login: string, password: string, projectId?: string) { if (!vault || !login && !password) return; const id = found?.id ?? newId(); save('secrets', { ...found, id, type: 'login', label: found?.label ?? name, projectId: projectId || found?.projectId, ...await seal(vault, id, { ...c, url: c?.url || url, login: login || c?.login || '', password: password || c?.password || '' }), createdAt: found?.createdAt ?? new Date().toISOString() }) } }
 }
-const Fields = ({ login, pass, set, saved }: { login: string; pass: string; set(x: { login?: string; pass?: string }): void; saved: boolean }) => <div className="cols"><div className="field"><label htmlFor="dl">Identifiant ou e-mail</label><input id="dl" autoComplete="off" value={login} onChange={e => set({ login: e.target.value })} /></div><div className="field"><label htmlFor="dp">Mot de passe</label><input id="dp" type="password" className="pw" autoComplete="new-password" placeholder={saved ? 'Déjà dans ton coffre' : ''} value={pass} onChange={e => set({ pass: e.target.value })} /></div></div>
+export const Fields = ({ login, pass, set, saved }: { login: string; pass: string; set(x: { login?: string; pass?: string }): void; saved: boolean }) => <div className="cols"><div className="field"><label htmlFor="dl">Identifiant ou e-mail</label><input id="dl" autoComplete="off" value={login} onChange={e => set({ login: e.target.value })} /></div><div className="field"><label htmlFor="dp">Mot de passe</label><input id="dp" type="password" className="pw" autoComplete="new-password" placeholder={saved ? 'Déjà dans ton coffre' : ''} value={pass} onChange={e => set({ pass: e.target.value })} /></div></div>
 
 /** Se connecter chez le service avec son compte : le lien reste, sans clé à copier */
-export function DirectConnect({ s: given, onKey, onClose }: { s?: McpService; /** l'autre façon de relier ce service */ onKey?(): void; onClose(): void }) {
+export function DirectConnect({ s: asked, onKey, onNext, onClose }: { s?: McpService; /** l'autre façon de relier ce service */ onKey?(): void; /** suite proposée une fois relié */ onNext?: [string, () => void]; onClose(): void }) {
+  const [chosen, setChosen] = useState<McpService>(), given = asked ?? chosen
   const { demo, toast, vault } = useApp(), m = useMcp(), copy = useCopy(), [url, setUrl] = useState(''), s: McpService = given ?? { key: keyOf(url), name: hostOf(url) || 'ce service', host: hostOf(url), url: url.trim(), what: '', login: url }, acc = useAccount(s.host, s.name, s.login), [v, setV] = useState<{ login?: string; pass?: string }>({}), [step, setStep] = useState<'' | 'ouvre' | 'attend' | 'lit' | 'fini'>(''), [err, setErr] = useState(''), [auth, setAuth] = useState(''), [n, setN] = useState(0), live = useRef(true), run = useRef(0)
   useEffect(() => { live.current = true; return () => { live.current = false } }, [])
   const login = v.login ?? acc.login, pass = v.pass ?? '', ready = pass || acc.pass
@@ -39,10 +40,11 @@ export function DirectConnect({ s: given, onKey, onClose }: { s?: McpService; /*
       setStep('lit'); const t = await m.link(s.key, s.name, conn!); if (!live.current) return; setN(t.filter(x => x.read).length); setStep('fini'); toast(`${s.name} relié`)
     } catch (x) { if (run.current !== me) return; w?.close(); if (live.current) { setErr((x as Error).message); setStep('') } }
   }
-  if (step === 'fini') return <Modal icon={brand(s.host)} title={`${s.name} est relié`} sub="Le lien reste en place" onClose={onClose}><div className="body"><div className="done0"><span><Check size={30} aria-hidden /></span><p>{n ? `Tes agents peuvent maintenant lire ${n} type${n > 1 ? 's' : ''} d’informations dans ${s.name}. Pose-leur une question.` : `${s.name} répond, mais ne propose rien à lire pour l’instant.`}</p></div><footer><button className="btn" onClick={onClose}>Terminé</button></footer></div></Modal>
+  if (step === 'fini') return <Modal icon={brand(s.host)} title={`${s.name} est relié`} sub="Le lien reste en place" onClose={onClose}><div className="body"><div className="done0"><span><Check size={30} aria-hidden /></span><p>{n ? `Tes agents peuvent maintenant lire ${n} type${n > 1 ? 's' : ''} d’informations dans ${s.name}. Pose-leur une question.` : `${s.name} répond, mais ne propose rien à lire pour l’instant.`}</p></div><footer><button className={onNext ? 'btn ghost' : 'btn'} onClick={onClose}>Terminé</button>{onNext && <button className="btn" onClick={onNext[1]}>{onNext[0]}</button>}</footer></div></Modal>
   return <Modal guard icon={given ? brand(s.host) : Link2} title={given ? `Se connecter à ${s.name}` : 'Relier un autre service'} sub={given ? s.what : 'Tout service qui donne une adresse MCP'} onClose={onClose}><form onSubmit={go} noValidate autoComplete="off">
     {!step ? <>
-      {!given && <div className="field"><label htmlFor="du">Adresse MCP du service</label><input id="du" autoFocus inputMode="url" placeholder="https://mcp.monservice.com/mcp" value={url} onChange={e => { setUrl(e.target.value); setErr('') }} /><small>Elle est dans l’aide du service, à la page « MCP » ou « Connecteurs IA ».</small></div>}
+      {!given && <div className="field"><span className="lab">Quel service ?</span><div className="brandgrid">{MORE_MCP.map(x => <button type="button" key={x.key} onClick={() => { setChosen(x); setErr('') }}><ServiceIcon host={x.host} icon={Globe} size={22} />{x.name}</button>)}</div></div>}
+      {!given && <div className="field"><label htmlFor="du">Ou l’adresse MCP du service</label><input id="du" inputMode="url" placeholder="https://mcp.monservice.com/mcp" value={url} onChange={e => { setUrl(e.target.value); setErr('') }} /><small>Elle est dans l’aide du service, à la page « MCP » ou « Connecteurs IA ».</small></div>}
       <ol className="steps"><li>YAK ouvre la page de connexion de {s.name}.</li><li>Tu te connectes avec ton compte et tu acceptes.</li><li>Le lien est gardé, chiffré. Tu n’auras plus à le refaire.</li></ol>
       {given && <><Fields login={login} pass={pass} saved={!!acc.pass} set={x => setV(o => ({ ...o, ...x }))} /><p className="quiet gapb">Facultatif. YAK les range dans ton coffre et te les redonne à coller. Ils ne servent qu’à toi, sur la page de {s.name}.</p></>}
       {s.note && <p className="note">{s.note}</p>}</>
@@ -53,7 +55,7 @@ export function DirectConnect({ s: given, onKey, onClose }: { s?: McpService; /*
 /** Un service relié : ce que YAK y lit, qui peut le lire, et comment couper */
 export function DirectManage({ k, onAgain, onClose }: { k: string; onAgain(): void; onClose(): void }) {
   const { toast } = useApp(), m = useMcp(), x = m.linked.find(s => s.key === k), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [cut, setCut] = useState(false); if (!x) return null
-  const can = x.tools.filter(t => t.read), host = MCPS.find(s => s.key === k)?.host ?? hostOf(x.url)
+  const can = x.tools.filter(t => t.read), host = [...MCPS, ...MORE_MCP].find(s => s.key === k)?.host ?? hostOf(x.url)
   const test = async () => { setErr(''); setBusy(true); try { const t = await m.refresh(k); toast(`${x.name} répond, ${t.filter(y => y.read).length} lectures possibles`) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
   return <Modal wide icon={brand(host)} title={x.name} sub={`Relié avec ton compte, vérifié ${ago(x.at)}`} onClose={onClose}><div className="body">
     <label className="switch rowsw"><span className="grow"><b>Utilisable par tes agents</b><small>Ils y lisent ce que tu demandes. YAK n’y écrit jamais.</small></span><input type="checkbox" role="switch" checked={!x.off} onChange={e => m.share(k, e.target.checked)} /></label>

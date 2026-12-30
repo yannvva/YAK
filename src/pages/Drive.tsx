@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { Cloud, Copy, ExternalLink, FolderPlus, HardDrive, Search, Upload } from 'lucide-react'
+import { Cloud, FolderPlus, HardDrive, Search, Upload } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { Confirm, Empty, Modal, ProjectSelect, Segment, useKept } from '../ui'
-import { useCopy } from '../bits'
 import { Crumbs, FileView, kindOfFile, size, ViewPick, type Act, type FView, type Row } from '../files'
 import { driveBlob, DRIVE_ALL, driveFolder, driveList, drivePatch, driveText, driveUpload, readable, type Hit } from '../lib/drive'
-import { googleId, isGoogleId, setGoogleId } from '../lib/google'
+import { googleId } from '../lib/google'
+import { Gate } from '../connect'
+import { GoogleConnect } from './GoogleConnect'
 import { readFile } from '../lib/office'
 import { driveId, driveUrl, FOLDER } from '../lib/services'
 import { ago, safeUrl } from '../lib/logic'
@@ -18,17 +19,12 @@ export function useDrive() {
   return { open: () => !!pass && Date.now() - pass.at < 50 * 60_000, async token(_full?: boolean) {
     if (pass && Date.now() - pass.at < 50 * 60_000) return pass.v
     if (!store.google) throw new Error('La connexion à Drive marche dans ta version installée.')
-    try { const v = await store.google([DRIVE_ALL]); pass = { v, at: Date.now() }; return v } catch (e) { const c = (e as { code?: string }).code ?? ''; throw new Error(/popup-closed|cancelled/.test(c) ? 'Connexion annulée.' : (e as Error).message.startsWith('Colle') ? (e as Error).message : `Google n’a pas donné l’accès${c ? ` (${c})` : ''}. ${/popup/.test(c) ? 'Autorise les fenêtres pour ce site.' : ''}`) }
+    try { const v = await store.google([DRIVE_ALL]); pass = { v, at: Date.now() }; return v } catch (e) { const c = (e as { code?: string }).code ?? ''; throw new Error(/popup-closed|cancelled/.test(c) ? 'Connexion annulée.' : /^(Relie d|Ouvre|Connexion exp)/.test((e as Error).message) ? (e as Error).message : `Google n’a pas donné l’accès${c ? ` (${c})` : ''}. ${/popup/.test(c) ? 'Autorise les fenêtres pour ce site.' : ''}`) }
   }, forget() { pass = null } }
 }
 const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString(), SAMPLE: Hit[] = [{ id: 'x1', name: 'Appels d’offres', mimeType: FOLDER, modifiedTime: day(2) }, { id: 'x2', name: 'Factures', mimeType: FOLDER, modifiedTime: day(5) }, { id: 'x3', name: 'Photos produits', mimeType: FOLDER, modifiedTime: day(9) }, { id: 'x4', name: 'Tableau de suivi Amazon.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', modifiedTime: day(1), size: '48200' }, { id: 'x5', name: 'Cahier des charges Plele', mimeType: 'application/vnd.google-apps.document', modifiedTime: day(12) }]
-/** Une seule fois : Google demande un identifiant pour savoir quel site se connecte. Il est public. */
-export function GoogleSetup({ onDone, bare }: { onDone(): void; /** déjà dans une fenêtre */ bare?: boolean }) {
-  const [v, setV] = useState(''), [err, setErr] = useState(''), copy = useCopy()
-  return <section className={bare ? 'body gsetup' : 'card gsetup'}>{!bare && <header><h2>Connecter Google, une seule fois</h2></header>}<p className="quiet">Google veut savoir quel site se connecte à ton Drive. Compte dix minutes, c’est gratuit. Utilise le compte Google qui contient tes fichiers.</p>
-    <ol><li><a className="link" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Crée un projet Google Cloud <ExternalLink size={14} aria-hidden /></a>, appelé YAK.</li><li><a className="link" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Active Google Drive API <ExternalLink size={14} aria-hidden /></a>.</li><li><a className="link" href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">Configure l’écran de connexion <ExternalLink size={14} aria-hidden /></a> : type Externe, puis ajoute ton adresse dans les utilisateurs de test.</li><li><a className="link" href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noopener noreferrer">Crée un client OAuth <ExternalLink size={14} aria-hidden /></a> de type <b>Application Web</b>. Dans « Origines JavaScript autorisées », colle : <span className="copyline"><code>{location.origin}</code><button type="button" className="icon" aria-label="Copier l’adresse" onClick={() => copy(location.origin, 'Adresse')}><Copy size={15} /></button></span></li><li>Copie l’identifiant client et colle-le ici. Le « code secret » ne sert pas : garde-le pour toi.</li></ol>
-    <form noValidate onSubmit={e => { e.preventDefault(); if (/^GOCSPX-/.test(v.trim())) { setV(''); return setErr('C’est le code secret, pas l’identifiant. YAK n’en a pas besoin.') } if (!isGoogleId(v)) return setErr('L’identifiant finit par .apps.googleusercontent.com'); setGoogleId(v); onDone() }}><div className="field"><label htmlFor="gid">Identifiant client Google</label><input id="gid" autoComplete="off" placeholder="1234-abcd.apps.googleusercontent.com" value={v} onChange={e => setV(e.target.value)} />{err && <small className="err" role="alert">{err}</small>}</div><button className="btn" disabled={!v.trim()}>Enregistrer</button></form></section>
-}
+/** Une seule connexion Google, partagée avec Search Console et Analytics */
+function GoogleSetup({ onDone }: { onDone(): void }) { const [w, setW] = useState(false); return <section className="card gopen"><HardDrive size={34} aria-hidden /><h2>Relie ton Google Drive</h2><p>Voir, chercher, ajouter et ranger tes fichiers sans quitter YAK.</p><button className="btn" onClick={() => setW(true)}>Se connecter avec Google</button>{w && <Gate onClose={() => setW(false)}><GoogleConnect onClose={() => { setW(false); if (googleId()) onDone() }} /></Gate>}</section> }
 const clean = (l: Hit[]) => l.map(h => ({ ...h }))
 /** Navigateur Drive : page entière, dossier d'un projet, ou choix de fichiers à ajouter */
 export function DriveBrowser({ root, rootName = 'Mon Drive', onPick, projectId }: { root?: string; rootName?: string; /** mode choix */ onPick?(l: Hit[]): void; projectId?: string }) {

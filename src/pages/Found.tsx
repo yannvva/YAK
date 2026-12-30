@@ -5,7 +5,7 @@ import { Modal, ProjectSelect, Segment } from '../ui'
 import { Select } from '../select'
 import { findCompany, notices, type Found, type Notice } from '../lib/company'
 import { dossierOf, planOf } from '../lib/dossier'
-import { safeUrl } from '../lib/logic'
+import { hostOf, safeUrl } from '../lib/logic'
 import { KINDS, type Company, type Kind } from '../types'
 
 const eur = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', notation: Math.abs(n) >= 1e6 ? 'compact' : 'standard', maximumFractionDigits: Math.abs(n) >= 1e6 ? 1 : 0 }), day = (s: string) => s.slice(0, 10).split('-').reverse().join('/')
@@ -22,7 +22,7 @@ export function PublicInfo({ siren, found, onNotices }: { siren: string; found?:
 }
 /** Une société trouvée : on vérifie, puis la fiche et le dossier sont créés ensemble */
 export function FoundModal({ found: f, onClose, onDone }: { found: Found; onClose(): void; onDone?(): void }) {
-  const { data, apply, go, project } = useApp(), known = data.companies.find(c => c.siren === f.siren), linked = known && data.projects.find(p => p.companyId === known.id), [mode, setMode] = useState(linked ? 'rien' : 'nouveau'), [p, setP] = useState(() => planOf(f)), [site, setSite] = useState(''), [err, setErr] = useState(''), [more, setMore] = useState<{ capital?: string; rcs?: string }>({})
+  const { data, apply, go, project } = useApp(), known = data.companies.find(c => c.siren === f.siren), linked = known && data.projects.find(p => p.companyId === known.id), [mode, setMode] = useState(linked ? 'rien' : 'nouveau'), [p, setP] = useState(() => planOf(f)), [site, setSite] = useState(f.web ? hostOf(f.web) : ''), [err, setErr] = useState(''), [more, setMore] = useState<{ capital?: string; rcs?: string }>({})
   const save = () => {
     const url = site.trim() ? safeUrl(site) : undefined; if (site.trim() && !url) return setErr('Adresse du site non reconnue, par exemple monsite.fr'); if (!f.name && !p.name.trim()) return setErr('Écris le nom : le registre ne le montre pas'); if (mode === 'nouveau' && !p.name.trim()) return setErr('Donne un nom au dossier'); if (mode === 'relier' && !p.into) return setErr('Choisis le projet à relier'); if (mode === 'nouveau' && data.projects.some(x => x.name.toLowerCase() === p.name.trim().toLowerCase())) return setErr('Un projet porte déjà ce nom : relie-le, ou change le nom')
     const r = dossierOf(f.name ? f : { ...f, name: p.name.trim() }, { ...p, ...more, url, name: mode === 'nouveau' ? p.name : '', into: mode === 'relier' ? p.into : undefined, start: mode === 'nouveau' && p.start }, data, newId, new Date().toISOString())

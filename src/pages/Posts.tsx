@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Search, AtSign, CalendarPlus, Check, CircleCheck, Copy, ExternalLink, Megaphone, Minus, RefreshCw, TrendingUp, TriangleAlert } from 'lucide-react'
+import { Search, AtSign, CalendarPlus, Check, CircleCheck, Copy, ExternalLink, Megaphone, Minus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { AppIcon, ServiceIcon } from '../parts'
 import { day, Modal, ProjectSelect, when } from '../ui'
@@ -81,11 +81,6 @@ export function PublishModal({ item, onClose }: { item: Item; onClose(): void })
     <p className="quiet">YAK ne publie pas à ta place : colle le texte dans la page ouverte, ajoute ton visuel et valide.</p><footer><button className="btn ghost" onClick={onClose}>Fermer</button><button className="btn" onClick={() => { apply(published(item, data.items, today()), 'Publication notée'); onClose() }}>C’est publié</button></footer></div></Modal>
 }
 /** Relevé des abonnés de tous les comptes, en une seule fenêtre */
-export function FansForm({ l, onClose }: { l: Account[]; onClose(): void }) {
-  const { apply, project } = useApp(), rows = l.filter(a => a.item && a.item.state !== 'creer'), [v, setV] = useState<Record<string, string>>({}), [err, setErr] = useState('')
-  const submit = (e: FormEvent) => { e.preventDefault(); const ch = rows.flatMap(a => { const t = v[a.id]?.replace(/\s/g, ''); return t && +t !== a.item!.fans ? [{ a, n: t }] : [] }); if (ch.some(x => !/^\d{1,10}$/.test(x.n))) return setErr('Écris seulement des nombres entiers'); if (!ch.length) return onClose(); apply(ch.map(x => ({ c: 'items' as const, id: x.a.item!.id, part: { fans: +x.n, fansWas: x.a.item!.fans } as Partial<Item> })), `${ch.length} compte${ch.length > 1 ? 's' : ''} à jour`); onClose() }
-  return <Modal guard icon={TrendingUp} title="Mettre à jour les abonnés" sub="Laisse vide ce qui n’a pas bougé" onClose={onClose}><form onSubmit={submit} noValidate><ul className="mini fansl">{rows.map((a, i) => { const n = NETS[a.net]?.[0] ?? a.net, u = a.item?.url || (a.handle && NETS[a.net] ? NETS[a.net][1] + a.handle.replace(/^@/, '') : ''); return <li key={a.id}><span className="sicon"><NetLogo net={a.net} size={20} /></span><span className="grow">{u ? <a href={u} target="_blank" rel="noopener noreferrer">{n}</a> : n}<small>{[a.handle, project(a.projectId ?? '')?.name].filter(Boolean).join(', ')}</small></span><input autoFocus={!i} inputMode="numeric" aria-label={`Abonnés ${n} ${a.handle ?? ''}`} placeholder={a.item!.fans === undefined ? 'Nombre' : a.item!.fans.toLocaleString('fr-FR')} value={v[a.id] ?? ''} onChange={e => setV(o => ({ ...o, [a.id]: e.target.value }))} /></li> })}</ul>{err && <small className="err" role="alert">{err}</small>}<footer><button type="button" className="btn ghost" onClick={onClose}>Annuler</button><button className="btn">Enregistrer</button></footer></form></Modal>
-}
 /** Qui doit publier, et quand : du plus en retard au plus tranquille */
 export function Plan({ l, posts, onNew, onOpen }: { l: Account[]; posts: Item[]; onNew(a: Account, due: string): void; onOpen(i: Item): void }) {
   const { project, go } = useApp(), now = today(), rows = plan(l, posts, now)

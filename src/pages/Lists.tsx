@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react'
 import { later } from '../later'
-import { Download, ExternalLink, FileText, Mail, Paperclip, Phone, Plus } from 'lucide-react'
+import { Camera, Landmark, Download, ExternalLink, FileText, Mail, Paperclip, Phone, Plus } from 'lucide-react'
 import { useApp } from '../ctx'
 import { day, Empty, eur, FORMS, Segment, Tag, Tick, useDone, useFilter, when, type Filter, type FormColl, type Forms, useMore } from '../ui'
 import { REPEAT, type Mailbox } from '../types'
@@ -10,7 +10,10 @@ import { openBills, lateDays, sumOf } from '../lib/invoice'
 import { monthCsv } from '../lib/export'
 import { monthlyCost, monthRange, occurrences, safeUrl, today, totals } from '../lib/logic'
 import { Select } from '../select'
+import { TimeCard } from './Temps'
 
+const CashCard = later(() => import('./Cash'), 'CashCard')
+const Receipts = later(() => import('./Receipts'), 'Receipts'), BankModal = later(() => import('./Bank'), 'BankModal')
 const StripeBand = later(() => import('./StripeBand'), 'StripeBand')
 type P = { forms: Forms; projectId?: string }
 const EMPTY: Partial<Record<FormColl, string>> = {
@@ -49,7 +52,7 @@ export function ListPage({ coll, title, forms }: P & { coll: FormColl; title: st
 }
 
 export function MoneyPage({ forms, projectId, start }: P & { start?: string }) {
-  const { data: all, own, go, project } = useApp(), data = projectId ? all : { ...all, money: own.money, projects: own.projects }, now = today(), [month, setMonth] = useState(now.slice(0, 7)), [view, setView] = useState(start === 'factures' || projectId && openBills(data, undefined, projectId).length ? 'factures' : start === 'tout' ? 'tout' : 'mois'), [bare, setBare] = useState(false), f = useFilter('Chercher un mouvement'), wait = openBills(data, 'income', projectId), late = wait.filter(m => lateDays(m, now) > 0)
+  const { data: all, own, go, project } = useApp(), data = projectId ? all : { ...all, money: own.money, projects: own.projects }, now = today(), [month, setMonth] = useState(now.slice(0, 7)), [view, setView] = useState(start === 'factures' || projectId && openBills(data, undefined, projectId).length ? 'factures' : start === 'tout' ? 'tout' : 'mois'), [bare, setBare] = useState(false), [bank, setBank] = useState(start === 'releve'), [shot, setShot] = useState(start === 'ticket'), f = useFilter('Chercher un mouvement'), wait = openBills(data, 'income', projectId), late = wait.filter(m => lateDays(m, now) > 0)
   const mine = data.money.filter(m => !projectId || m.projectId === projectId)
   const [from, to] = monthRange(month), t = totals(mine, from, to), goal = projectId ? project(projectId)?.goal : undefined
   const lines = [...data.projects.map(p => ({ id: p.id, name: p.name, color: p.color, ...totals(data.money, from, to, p.id) })), { id: '', name: 'Sans projet', color: '#7B7F89', ...totals(data.money.map(m => project(m.projectId) ? m : { ...m, projectId: undefined }), from, to, '') }]
@@ -59,15 +62,19 @@ export function MoneyPage({ forms, projectId, start }: P & { start?: string }) {
   const byCat = new Map<string, number>(); for (const m of mine) if (m.kind === 'expense' && !m.open) { const n = occurrences(m, from, to).length; if (n) byCat.set(m.cat ?? 'Sans poste', (byCat.get(m.cat ?? 'Sans poste') ?? 0) + n * m.amount) }
   const cats = [...byCat].sort((a, b) => b[1] - a[1]).slice(0, 8); if (cats.length === 1 && cats[0][0] === 'Sans poste') cats.length = 0
   const [shown, more] = useMore(moves.filter(x => !bare || !noDoc || x.m.kind === 'expense' && x.m.repeat === 'none' && !x.m.doc), 60, month + bare)
-  const add = <button className="btn" onClick={() => forms.add('money', { projectId })}><Plus size={17} />Nouveau mouvement</button>
+  const add = <><button className="btn ghost" onClick={() => setShot(true)}><Camera size={17} aria-hidden />Ticket ou facture</button>{shot && <Suspense fallback={null}><Receipts projectId={projectId} onClose={() => { setShot(false); if (start === 'ticket') go('argent') }} /></Suspense>}<button className="btn ghost" onClick={() => setBank(true)}><Landmark size={17} aria-hidden />Relevé bancaire</button>{bank && <Suspense fallback={null}><BankModal projectId={projectId} onClose={() => { setBank(false); if (start === 'releve') go('argent') }} /></Suspense>}<button className="btn" onClick={() => forms.add('money', { projectId })}><Plus size={17} />Nouveau mouvement</button></>
+  // Venu pour ses factures : la liste d'abord, sans les graphiques
+  const focus = !projectId && start === 'factures' && view === 'factures'
   return <>{projectId ? <div className="tools"><MonthNav month={month} set={setMonth} />{add}</div> : <header className="page"><h1>Argent</h1><div className="btns"><MonthNav month={month} set={setMonth} />{add}</div></header>}
-    <Suspense fallback={null}><StripeBand projectId={projectId} /></Suspense>
-    <div className="grid12"><section className="card s12 figures"><div><span>Revenus</span><b>{eur(t.income)}</b>{goal ? <small>{Math.round(t.income / goal * 100)} % de l’objectif de {eur(goal)}</small> : null}</div><div><span>Dépenses</span><b>{eur(t.expense)}</b></div><div><span>Résultat</span><b className={t.net < 0 ? 'err' : ''}>{eur(t.net)}</b></div><div><span>À encaisser</span><b>{eur(sumOf(wait))}</b>{late.length > 0 ? <small className="err">{eur(sumOf(late))} en retard</small> : <small>{wait.length ? `${wait.length} facture${wait.length > 1 ? 's' : ''}` : 'Rien en attente'}</small>}</div><div><span>Abonnements</span><b>{eur(Math.round(monthlyCost(mine, now)))}</b><small>par mois en moyenne</small></div></section>
+    <div className="grid12"><section className="card s12 figures"><div><span>Revenus</span><b>{eur(t.income)}</b>{goal ? <small>{Math.round(t.income / goal * 100)} % de l’objectif de {eur(goal)}</small> : null}</div><div><span>Dépenses</span><b>{eur(t.expense)}</b></div><div><span>Résultat</span><b className={t.net < 0 ? 'err' : ''}>{eur(t.net)}</b></div><div><span>À encaisser</span><b>{eur(sumOf(wait))}</b>{late.length > 0 ? <small className="err">{eur(sumOf(late))} en retard</small> : <small>{wait.length ? `${wait.length} facture${wait.length > 1 ? 's' : ''}` : 'Rien en attente'}</small>}</div><div><span>Abonnements</span><b>{eur(Math.round(monthlyCost(mine, now)))}</b><small>par mois en moyenne</small></div></section></div>
+    {!focus && <><div className="grid12">
       <Card title="Les 12 derniers mois" span={projectId ? 12 : 7}><MoneyChart projectId={projectId} table /></Card>
       {!projectId && <Card title="Par projet" span={5}>{lines.length ? <ul className="mini">{lines.map(l => <li key={l.id}><ProjIcon id={l.id} />{l.id ? <button className="grow" onClick={() => go(`projet/${l.id}/argent`)}>{l.name}<small>{eur(l.income)} reçus, {eur(l.expense)} dépensés</small></button> : <span className="grow">{l.name}<small>{eur(l.income)} reçus, {eur(l.expense)} dépensés</small></span>}<b className={l.net < 0 ? 'err' : ''}>{eur(l.net)}</b></li>)}</ul> : <p className="quiet">Aucun mouvement ce mois-ci.</p>}</Card>}</div>
-    {cats.length > 0 && <section className="card gapb"><header><h2>Où part l’argent</h2><span className="quiet">dépenses du mois</span></header><ul className="cats">{cats.map(([c, v]) => <li key={c}><span>{c}</span><i aria-hidden><b style={{ width: `${v / cats[0][1] * 100}%` }} /></i><strong>{eur(v)}</strong></li>)}</ul></section>}
-    <div className="tools"><Segment label="Mouvements affichés" value={view} onChange={setView} options={{ mois: 'Mouvements du mois', factures: 'Factures en attente', tout: 'Tout et abonnements' }} />{!projectId && f.node}{view === 'mois' && noDoc > 0 && <button className="chip sm" aria-pressed={bare} onClick={() => setBare(!bare)}>{noDoc} dépense{noDoc > 1 ? 's' : ''} sans facture jointe</button>}</div>
-    {view === 'factures' ? <Bills forms={forms} projectId={projectId} filter={f} /> : view === 'tout' ? <List coll="money" forms={forms} projectId={projectId} plain filter={f} /> : moves.length ? <ul className="rows">{shown.map(({ m, d }) => <li key={m.id + d}><time>{day(d)}</time><button className="main link2" onClick={() => forms.edit('money', m)}>{m.label}{(m.who || m.ref) && <small>{[m.who, m.ref].filter(Boolean).join(', ')}</small>}</button>{safeUrl(m.doc) && <a className="icon" aria-label={'Facture : ' + m.label} href={safeUrl(m.doc)} target="_blank" rel="noopener noreferrer"><Paperclip size={17} /></a>}{!projectId && <Tag id={m.projectId} />}<b className="amt">{m.kind === 'income' ? '+' : '−'} {eur(m.amount)}</b></li>)}{more && <li className="morerow">{more}</li>}</ul> : <Empty>{f.on ? 'Rien ne correspond à ce filtre.' : 'Aucun mouvement sur ce mois.'}</Empty>}
+    <Suspense fallback={null}>{!projectId && <CashCard />}<StripeBand projectId={projectId} /></Suspense>
+    <div className="grid12 timec"><Suspense fallback={null}><TimeCard projectId={projectId} /></Suspense></div>
+    {cats.length > 0 && <section className="card gapb"><header><h2>Où part l’argent</h2><span className="quiet">dépenses du mois</span></header><ul className="cats">{cats.map(([c, v]) => <li key={c}><span>{c}</span><i aria-hidden><b style={{ width: `${v / cats[0][1] * 100}%` }} /></i><strong>{eur(v)}</strong></li>)}</ul></section>}</>}
+    {(mine.length > 0 || moves.length > 0) && <div className="tools"><Segment label="Mouvements affichés" value={view} onChange={setView} options={{ mois: 'Mouvements du mois', factures: 'Factures en attente', tout: 'Tout et abonnements' }} />{!projectId && f.node}{view === 'mois' && noDoc > 0 && <button className="chip sm" aria-pressed={bare} onClick={() => setBare(!bare)}>{noDoc} dépense{noDoc > 1 ? 's' : ''} sans facture jointe</button>}</div>}
+    {view === 'factures' ? <Bills forms={forms} projectId={projectId} filter={f} /> : view === 'tout' ? <List coll="money" forms={forms} projectId={projectId} plain filter={f} /> : moves.length ? <ul className="rows">{shown.map(({ m, d }) => <li key={m.id + d}><time>{day(d)}</time><button className="main link2" onClick={() => forms.edit('money', m)}>{m.label}{(m.who || m.ref) && <small>{[m.who, m.ref].filter(Boolean).join(', ')}</small>}</button>{safeUrl(m.doc) && <a className="icon" aria-label={'Facture : ' + m.label} href={safeUrl(m.doc)} target="_blank" rel="noopener noreferrer"><Paperclip size={17} /></a>}{!projectId && <Tag id={m.projectId} />}<b className="amt">{m.kind === 'income' ? '+' : '−'} {eur(m.amount)}</b></li>)}{more && <li className="morerow">{more}</li>}</ul> : <Empty>{f.on ? 'Rien ne correspond à ce filtre.' : mine.length ? 'Aucun mouvement sur ce mois.' : 'Ajoute ton premier revenu ou ta première dépense avec « Nouveau mouvement ». Un fichier Excel ou CSV s’importe dans la même fenêtre.'}</Empty>}
     {!projectId && <ExportMonth month={month} />}
   </>
 }

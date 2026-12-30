@@ -4,9 +4,10 @@ import { useApp } from '../ctx'
 import { AppIcon } from '../parts'
 import { Empty, Lookup, Modal, Segment, type Forms } from '../ui'
 import { asFound, FoundModal, PublicInfo } from './Found'
+import { useCompanyHint } from './Setup'
 import { changesOf, findCompany, notices, type Found } from '../lib/company'
 import { fold } from '../lib/quick'
-import { addDays, addMonths, daysBetween, parse, safeUrl, today } from '../lib/logic'
+import { addDays, addMonths, daysBetween, parse, safeUrl, today, hostOf } from '../lib/logic'
 import type { Company, Project } from '../types'
 import { useCopy } from '../bits'
 import { Select } from '../select'
@@ -37,15 +38,15 @@ export function CompanySelect({ value, onChange, id }: { value: string; onChange
   return <Select id={id} aria-label="Société" value={value} onChange={e => onChange(e.target.value)}><option value="">Aucune</option>{[...data.companies].sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
 }
 export function CompanyPage({ p, forms }: { p: Project; forms: Forms }) {
-  const { data, patch } = useApp(), c = data.companies.find(x => x.id === p.companyId)
+  const { data, patch } = useApp(), c = data.companies.find(x => x.id === p.companyId), hint = useCompanyHint(p)
   return <><div className="tools"><label className="inline">Société du projet <CompanySelect value={p.companyId ?? ''} onChange={v => patch('projects', p.id, { companyId: v || undefined }, v ? 'Société reliée' : 'Société détachée')} /></label><button className="btn" onClick={() => forms.add('companies', { linkTo: p.id })}><Plus size={17} />Nouvelle société</button></div>
-    {c ? <CompanyCard c={c} forms={forms} hideProjects /> : <Empty>Relie une société pour retrouver son SIRET, son Kbis et ses statuts. La recherche par nom remplit la fiche toute seule.</Empty>}</>
+    {c ? <CompanyCard c={c} forms={forms} hideProjects /> : hint.h ? <section className="card hintc"><div><h2>{hint.h.name}</h2><p className="quiet">{hint.h.siren && `SIREN ${hint.h.siren.replace(/(\d{3})(?=\d)/g, '$1 ')}, `}lue dans les mentions légales de {hostOf(p.url) || 'son site'}. Est-ce la société de {p.name} ?</p></div><button className="btn" disabled={hint.busy} onClick={() => void hint.use()}>{hint.busy ? 'Lecture du registre…' : 'Oui, la relier'}</button></section> : <Empty>Relie une société pour retrouver son SIRET, son Kbis et ses statuts. La recherche par nom remplit la fiche toute seule.</Empty>}</>
 }
 export function CompaniesPage({ forms }: { forms: Forms }) {
   const { data } = useApp(), now = today(), [q, setQ] = useState(''), [show, setShow] = useState('tout'), alert = (c: Company) => kbisState(c, now)[1] !== 'good' || !c.siren || !!c.closed, all = [...data.companies].sort((a, b) => a.name.localeCompare(b.name)), l = all.filter(c => (show === 'tout' || alert(c)) && fold(q).split(/\s+/).every(w => fold([c.name, c.siren, c.siret, c.manager, c.address, ...data.projects.filter(p => p.companyId === c.id).map(p => p.name)].filter(Boolean).join(' ')).includes(w)))
   const [hit, setHit] = useState<Found | null>(null)
-  return <><header className="page"><div><h1>Sociétés</h1><p className="lead">Fiches lues au registre public, prêtes à copier, avec leur dossier.</p></div><button className="btn" onClick={() => forms.add('companies')}><Plus size={17} />À la main</button></header>
+  return <><header className="page"><div><h1>Sociétés</h1><p className="lead">Fiches lues au registre public, prêtes à copier, avec leur dossier.</p></div><button className="btn" onClick={() => forms.add('companies')}><Plus size={17} />Nouvelle société</button></header>
     <section className="card quickco"><Lookup focus={false} keep label="Ajouter une société" onPick={setHit} /></section>
     {all.length > 1 && <div className="tools"><Segment label="Sociétés affichées" value={show} onChange={setShow} options={{ tout: `Toutes ${all.length}`, voir: `À compléter ${all.filter(alert).length}` }} /><div className="filter"><label className="fsearch"><Search size={16} aria-hidden /><input type="search" aria-label="Chercher une société" placeholder="Nom, SIREN, projet" value={q} onChange={e => setQ(e.target.value)} /></label></div></div>}
-    {l.length ? <div className="stackg">{l.map(c => <CompanyCard key={c.id} c={c} forms={forms} />)}</div> : <Empty>{all.length ? 'Aucune société ne correspond.' : 'Écris un nom, un SIREN, ou colle un lien Pappers ou societe.com. YAK lit le registre public, puis crée la fiche et le dossier.'}</Empty>}{hit && <FoundModal key={hit.siren} found={hit} onClose={() => setHit(null)} />}</>
+    {l.length ? <div className="stackg">{l.map(c => <CompanyCard key={c.id} c={c} forms={forms} />)}</div> : <Empty>{all.length ? 'Aucune société ne correspond.' : 'Tes sociétés s’affichent ici, avec leur SIRET, leur TVA et leur Kbis à copier. Commence par la recherche au-dessus.'}</Empty>}{hit && <FoundModal key={hit.siren} found={hit} onClose={() => setHit(null)} />}</>
 }

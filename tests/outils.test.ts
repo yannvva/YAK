@@ -124,7 +124,7 @@ test('rangement : propose sans déranger ce qui est rangé', () => {
 })
 test('une clé collée est reconnue, les clés trop puissantes sont refusées', () => {
   const t = (k: string) => { const g = detect(k); return !g ? null : 'stop' in g ? 'stop' : g.ia ?? g.to }
-  assert.equal(t('github_pat_abc123'), 'github'); assert.equal(t('sk-ant-x'), 'claude'); assert.equal(t('rk_live_abc'), 'stripe'); assert.equal(t('sk_live_abc'), 'stop'); assert.equal(t('sb_secret_abc'), 'stop'); assert.equal(t('GOCSPX-abc'), 'stop'); assert.equal(t('sk-' + 'a1'.repeat(16)), 'DeepSeek'); assert.equal(t('sk-Abcdefghijk'), 'ias'); assert.equal(t('contact@plele.fr'), 'mail'); assert.equal(t('123-ab.apps.googleusercontent.com'), 'drive'); assert.equal(t('bonjour'), 'stop'); assert.equal(t(' '), null)
+  assert.equal(t('github_pat_abc123'), 'github'); assert.equal(t('sk-ant-x'), 'claude'); assert.equal(t('rk_live_abc'), 'stripe'); assert.equal(t('sk_live_abc'), 'stop'); assert.equal(t('sb_secret_abc'), 'stop'); assert.equal(t('GOCSPX-abc'), 'drive'); assert.equal(t('sk-' + 'a1'.repeat(16)), 'DeepSeek'); assert.equal(t('sk-Abcdefghijk'), 'ias'); assert.equal(t('contact@plele.fr'), 'mail'); assert.equal(t('123-ab.apps.googleusercontent.com'), 'drive'); assert.equal(t('bonjour'), 'stop'); assert.equal(t(' '), null)
 })
 test('Drive : un gros dossier est lu jusqu’au bout', async () => {
   let n = 0; const f = (async (u: string) => { n++; const next = new URL(u).searchParams.get('pageToken'); return new Response(JSON.stringify(next ? { files: [{ id: '2' }] } : { files: [{ id: '1' }], nextPageToken: 'x' })) }) as never

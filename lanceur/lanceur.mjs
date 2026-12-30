@@ -8,10 +8,12 @@ import { execFile, spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { lookup } from 'node:dns/promises'
+import { lookup, resolveMx, resolveSrv } from 'node:dns/promises'
 import { isIP } from 'node:net'
+import { pathToFileURL } from 'node:url'
 import { isAbsolute, join } from 'node:path'
 import { mcp, pageOf } from './mcp.mjs'
+import { finder } from './trouver.mjs'
 
 const WIN = process.platform === 'win32'
 export function loadConfig(file) {
@@ -88,7 +90,7 @@ export function ia({ url, key, body }, onClose = () => {}) {
 /** Lecture chez deux hébergeurs connus, quand le navigateur est bloqué */
 export async function api({ url, token }, get = fetch) {
   let u; try { u = new URL(url) } catch {}
-  if (!u || u.protocol !== 'https:' || !['api.netlify.com', 'api.vercel.com'].includes(u.host) || u.username) throw new Error('Service non reconnu')
+  if (!u || u.protocol !== 'https:' || !['api.netlify.com', 'api.vercel.com', 'graph.instagram.com'].includes(u.host) || u.username) throw new Error('Service non reconnu')
   const r = await get(u, { redirect: 'error', headers: { authorization: 'Bearer ' + String(token).replace(/[\r\n]/g, '') }, signal: AbortSignal.timeout(20_000) })
   if (!r.ok) throw new Error(r.status === 401 ? 'expired' : `Le service a répondu ${r.status}`)
   return r.json()
@@ -132,6 +134,20 @@ const blank = u => ({ url: u.href, title: '', desc: '', text: '', tables: [], pr
 const EDGE = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe', 'BraveSoftware\\Brave-Browser\\Application\\brave.exe']
 export const browserPath = () => [process.env.YAK_NAVIGATEUR, ...(process.platform === 'win32' ? [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean).flatMap(d => EDGE.map(e => join(d, e))) : process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'] : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'])].find(p => p && existsSync(p))
 let drawing = Promise.resolve()
+/** Une feuille écrite par YAK, rendue en PDF par le navigateur de l'ordinateur. Ni script, ni réseau : seulement du texte et du style. */
+export function pdf({ title, html, css }) {
+  if (typeof html !== 'string' || !html || html.length > 1_500_000 || typeof css !== 'string' || css.length > 200_000) throw new Error('Document vide ou trop long'); if (/<\s*(script|iframe|object|embed|link|meta|base|form)\b|\son\w+\s*=|javascript:/i.test(html) || /<\/style|@import|url\(/i.test(css)) throw new Error('Document refusé')
+  const run = async () => {
+    const exe = browserPath(); if (!exe) throw new Error('Le PDF a besoin d’Edge ou de Chrome, introuvable sur cet ordinateur.'); const dir = mkdtempSync(join(tmpdir(), 'yak-pdf-')), src = join(dir, 'page.html'), out = join(dir, 'page.pdf')
+    try {
+      writeFileSync(src, `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${String(title ?? 'Document').replace(/[<>&]/g, ' ').slice(0, 200)}</title><style>${css}</style></head><body>${html}</body></html>`)
+      await new Promise((ok, ko) => { const c = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', `--user-data-dir=${join(dir, 'profil')}`, '--host-resolver-rules=MAP * ~NOTFOUND', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), '--no-pdf-header-footer', `--print-to-pdf=${out}`, pathToFileURL(src).href], { windowsHide: true, stdio: 'ignore' }), t = setTimeout(() => { c.kill('SIGKILL'); ko(new Error('Le PDF met trop de temps à se fabriquer.')) }, 40_000); c.on('error', () => { clearTimeout(t); ko(new Error('Le navigateur n’a pas pu s’ouvrir.')) }); c.on('close', () => { clearTimeout(t); ok() }) })
+      // Edge rend parfois la main avant d'avoir fini d'écrire
+      for (let i = 0; i < 40; i++) { try { const b = readFileSync(out); if (b.length > 500 && b.subarray(-1024).includes('%%EOF')) return { data: b.toString('base64') } } catch { /* pas encore là */ } await new Promise(x => setTimeout(x, 200)) } throw new Error('Le PDF n’a pas pu être fabriqué.')
+    } finally { setTimeout(() => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* encore ouvert : Windows le videra */ } }, 1500) }
+  }
+  const p = drawing.then(run, run); drawing = p.catch(() => {}); return p
+}
 /** Une page à la fois, dans un profil vide effacé ensuite. Le réseau privé reste hors d'atteinte. */
 export function render(url) {
   const run = async () => {
@@ -154,9 +170,19 @@ async function read(raw, u, now, L) {
   const meta = k => dec1(h.match(new RegExp(`<meta\\b[^>]*(?:name|property)=["']${k}["'][^>]*>`, 'i'))?.[0].match(/content=["']([^"']*)/i)?.[1] ?? ''), clean = h.replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1>/gi, ' ')
   const tables = [...clean.matchAll(/<table\b[\s\S]*?<\/table>/gi)].slice(0, 12).map(t => [...t[0].matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].slice(0, 500).map(x => [...x[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].slice(0, 20).map(c => bare(c[1]).replace(/\n/g, ' ').slice(0, 300)))).filter(t => t.length > 1 && t[0].length > 1)
   const main = clean.match(/<main\b[\s\S]*<\/main>/i)?.[0] ?? clean.match(/<article\b[\s\S]*<\/article>/i)?.[0] ?? clean.match(/<body\b[\s\S]*/i)?.[0] ?? clean, text = bare(main.replace(/<(nav|footer|header|form)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, l, t) => `\n\n${'#'.repeat(+l)} ${bare(t).replace(/\n/g, ' ')}\n`).replace(/<li\b[^>]*>/gi, '\n- ').replace(/<\/(p|div|section|tr|ul|ol|table|dt|dd)>/gi, '\n')).replace(/\n{3,}/g, '\n\n')
-  const seen = new Set(), links = [...clean.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)].flatMap(m => { try { const x = new URL(dec1(m[1]), u), t = bare(m[2]).replace(/\n/g, ' ').slice(0, 100); if (!/^https?:$/.test(x.protocol) || !t || seen.has(x.href)) return []; seen.add(x.href); return [{ url: x.href, text: t }] } catch { return [] } }).slice(0, 120)
+  const seen = new Set(), links = [...clean.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)].flatMap(m => { try { const x = new URL(dec1(m[1]), u), t = bare(m[2]).replace(/\n/g, ' ').slice(0, 100); if (!/^https?:$/.test(x.protocol) || !t || seen.has(x.href)) return []; seen.add(x.href); return [{ url: x.href, text: t }] } catch { return [] } }), legal = links.slice(120).filter(l => /mention|l[ée]gal|cgv|cgu|conditions|confidential|privacy/i.test(l.url + l.text)).slice(0, 12), foot = [...clean.matchAll(/<footer\b[^>]*>([\s\S]*?)<\/footer>/gi)].map(m => bare(m[1])).join('\n').slice(0, 4000)
   const t = L.trails(raw, u.href)
-  return { ...blank(u), events: L.events(raw, u.href, now), more: t.more, next: t.next, feeds: t.feeds, title: bare(h.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').slice(0, 200), desc: (meta('description') || meta('og:description')).slice(0, 400), text: text.slice(0, 40_000), tables, products, links, yak: h.match(/data-projet=["']([\w-]+)["']/)?.[1], at: new Date().toISOString() }
+  return { ...blank(u), events: L.events(raw, u.href, now), more: t.more, next: t.next, feeds: t.feeds, title: bare(h.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').slice(0, 200), desc: (meta('description') || meta('og:description')).slice(0, 400), text: text.slice(0, 40_000), foot, tables, products, links: [...links.slice(0, 120), ...legal], yak: h.match(/data-projet=["']([\w-]+)["']/)?.[1], at: new Date().toISOString() }
+}
+/** Abonnés affichés sur une page de profil publique, si le réseau permet la lecture automatique */
+export async function fansOf({ url }, get = fetch, find = lookup) {
+  let u; try { u = new URL(url) } catch { throw new Error('Adresse non reconnue') }
+  const rob = await open(new URL('/robots.txt', u), get, find).then(async r => r.ok ? (await r.text()).slice(0, 200_000) : (await r.body?.cancel(), ''), e => { if (/publiques|introuvable/.test(e.message)) throw e; return '' }); if (!allowed(rob, u.pathname + u.search)) return { no: true }
+  let r; for (let i = 0; ; i++) { r = await open(u, get, find); const to = r.status > 299 && r.status < 400 && r.headers.get('location'); if (!to) break; await r.body?.cancel(); if (i > 4) return { no: true }; u = new URL(to, u) } if (!r.ok) { await r.body?.cancel(); return { no: true } }
+  let raw = '', n = 0; const td = new TextDecoder(); for await (const b of r.body) { n += b.length; raw += td.decode(b, { stream: true }); if (n > 4_000_000) break }
+  const exact = raw.match(/"(?:followerCount|follower_count|followersCount)"\s*:\s*"?(\d+)/)?.[1]; if (exact) return { text: `${exact} followers` }
+  const yt = raw.match(/"([\d.,\s\u00a0\u202f]+(?:k|M|Md)?(?:\s|\u00a0)*(?:d.)?(?:\s|\u00a0)*(?:abonnés|subscribers))"/i)?.[1]; if (yt) return { text: yt }
+  const meta = raw.match(/<meta\b[^>]*(?:name|property)=["'](?:og:)?description["'][^>]*>/i)?.[0].match(/content=["']([^"']*)/i)?.[1]; return meta && /follower|abonn|subscriber/i.test(meta) ? { text: meta.slice(0, 400) } : { no: true }
 }
 /** Une image publique, pour l'incruster dans une vidéo : 8 Mo au plus, jamais un autre type de fichier */
 export async function image({ url }, get = fetch, find = lookup) {
@@ -179,15 +205,31 @@ export async function check({ url, watch = [], slow }) {
 }
 let box
 /** Lecture et envoi de mails : le mot de passe vient du coffre à chaque appel, rien n'est gardé */
+/** Serveurs de la boîte, trouvés par son domaine : ce qu'il annonce, sinon l'hébergeur qui reçoit ses mails */
+const MX = [[/google(mail)?\.com$/, 'Google Workspace', 'imap.gmail.com', 'smtp.gmail.com', 465], [/ovh\.(net|com|ca)$/, 'OVH', 'ssl0.ovh.net', 'ssl0.ovh.net', 465], [/hostinger\.com$/, 'Hostinger', 'imap.hostinger.com', 'smtp.hostinger.com', 465], [/(ionos|kundenserver|1and1)\.\w+$/, 'IONOS', 'imap.ionos.fr', 'smtp.ionos.fr', 465], [/gandi\.net$/, 'Gandi', 'mail.gandi.net', 'mail.gandi.net', 465], [/infomaniak\.\w+$/, 'Infomaniak', 'mail.infomaniak.com', 'mail.infomaniak.com', 465], [/zoho\.(eu|com)$/, 'Zoho', 'imappro.zoho.eu', 'smtppro.zoho.eu', 465], [/o2switch\.net$/, 'o2switch', '', '', 465], [/(outlook|office365)\.com$/, 'Microsoft 365', '', '', 587]]
+export async function guessMail({ domain }, dns = { resolveMx, resolveSrv }) {
+  if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(domain ?? '')) throw new Error('Adresse incomplète'); const srv = async n => (await dns.resolveSrv(n + '.' + domain).catch(() => [])).find(x => x.name && x.name !== '.')
+  const [im, sm, mx] = await Promise.all([srv('_imaps._tcp'), srv('_submissions._tcp'), dns.resolveMx(domain).catch(() => [])]), top = [...mx].sort((a, b) => a.priority - b.priority)[0]?.exchange?.toLowerCase().replace(/\.$/, '') ?? '', k = MX.find(x => x[0].test(top))
+  if (k?.[1] === 'Microsoft 365') return { name: k[1], ms: true, host: 'outlook.office365.com', port: 993, smtp: 'smtp.office365.com', smtpPort: 587 }; if (k?.[2]) return { name: k[1], host: k[2], port: 993, smtp: k[3], smtpPort: k[4] }
+  if (im) return { name: domain, host: im.name, port: 993, smtp: sm?.name ?? im.name, smtpPort: 465 }; if (!top) return { none: true }
+  const own = top.endsWith(domain) ? top : k ? top : 'mail.' + domain; return { name: k?.[1] ?? '', host: own, port: 993, smtp: own, smtpPort: 465, sure: false }
+}
 async function mail(d) {
+  if (d.op === 'guess') return guessMail(d)
   try { box ??= await import('../commun/mail.js') } catch { throw new Error('Il manque les modules mail. Lance « npm install » dans le dossier YAK, puis relance le lanceur.') }
   const wrong = box.checkCall(d); if (wrong) throw new Error(wrong)
   return box.mailbox(d)
 }
 
+/** GitHub : le compte déjà utilisé par Git sur cet ordinateur. S'il n'y en a pas, Git ouvre lui-même la page de connexion GitHub. */
+export const gitLogin = (run = spawn) => new Promise((ok, no) => {
+  let out = ''; const p = run('git', ['credential', 'fill'], { windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['pipe', 'pipe', 'ignore'] }), t = setTimeout(() => { p.kill(); no(new Error('Trop long. Recommence quand tu veux.')) }, 170_000)
+  p.on('error', () => { clearTimeout(t); no(new Error('Git n’est pas installé sur cet ordinateur. Utilise une clé.')) }); p.stdout.on('data', b => { if (out.length < 10_000) out += b })
+  p.on('close', () => { clearTimeout(t); const k = out.match(/^password=(gh[a-z]_\w+|github_pat_\w+)\r?$/m)?.[1]; k ? ok({ key: k }) : no(new Error('GitHub n’a pas donné d’accès. Recommence, ou utilise une clé.')) }); p.stdin.on('error', () => {}); p.stdin.end('protocol=https\nhost=github.com\n\n')
+})
 export function server(o) { return createServer(handler(o)) }
 /** Le même service, branché sur un serveur existant : même adresse que YAK, donc ni port ni autorisation en plus */
-const M = mcp()
+const M = mcp(), T = finder()
 export function handler({ token, origins, port, base = '' }) {
   return async (q, s) => {
     // Retour d'un service après la connexion : une page ordinaire, reconnue par son numéro secret à usage unique
@@ -200,7 +242,7 @@ export function handler({ token, origins, port, base = '' }) {
     if (q.method !== 'POST') return send(405, { error: 'Méthode refusée' })
     if (!same((q.headers.authorization ?? '').replace(/^Bearer /, ''), token)) return send(401, { error: 'Code du lanceur incorrect' })
     let body = ''; q.setEncoding('utf8') // sinon un accent coupé entre deux paquets est abîmé
-    try { for await (const c of q) { body += c; if (body.length > (q.url === '/ia' ? 4_000_000 : q.url === '/mail' ? 300_000 : q.url.startsWith('/mcp/') ? 60_000 : 10_000)) return send(413, { error: 'Demande trop longue' }) } const d = JSON.parse(body || '{}')
+    try { for await (const c of q) { body += c; if (body.length > (q.url === '/ia' ? 4_000_000 : q.url === '/mail' ? 22_000_000 : q.url === '/pdf' ? 2_000_000 : /^\/(mcp|compte)\//.test(q.url) ? 60_000 : 10_000)) return send(413, { error: 'Demande trop longue' }) } const d = JSON.parse(body || '{}')
       if (q.url === '/ping') return send(200, { ok: true })
       if (q.url === '/info') return send(200, await info(d.path))
       if (q.url === '/start') return send(200, start(d.path, d.script))
@@ -208,12 +250,19 @@ export function handler({ token, origins, port, base = '' }) {
       if (q.url === '/check') return send(200, await check(d))
       if (q.url === '/page') return send(200, await page(d))
       if (q.url === '/icone') return send(200, await icon(d))
+      if (q.url === '/abonnes') return send(200, await fansOf(d))
       if (q.url === '/image') return send(200, await image(d))
       if (q.url === '/site') return send(200, await site(d))
+      if (q.url === '/pdf') return send(200, await pdf(d))
       if (q.url === '/mail') return send(200, await mail(d))
       if (q.url === '/ia') return send(200, await ia(d, stop => s.on('close', () => { if (!s.writableEnded) stop() })))
+      if (q.url === '/compte/start') return send(200, await M.account(d, `http://localhost:${port()}${base}/mcp/retour`))
+      if (q.url === '/compte/frais') return send(200, await M.renew(d))
+      if (q.url === '/compte/trouver') return send(200, await T.find(d))
+      if (q.url === '/compte/prendre') return send(200, T.take(d))
+      if (q.url === '/compte/github') return send(200, await gitLogin())
       if (q.url === '/mcp/start') return send(200, await M.start(d, `http://localhost:${port()}${base}/mcp/retour`))
-      if (q.url === '/mcp/result') return send(200, M.result(d))
+      if (q.url === '/mcp/result') return send(200, await M.result(d))
       if (q.url === '/mcp/tools') return send(200, await M.tools(d))
       if (q.url === '/mcp/call') return send(200, await M.call(d))
       if (q.url === '/stop') return send(200, stop(d.path))

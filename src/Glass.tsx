@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject } from 'react'
 
 /*
  * Verre qui dévie la lumière sur ses bords, comme une lentille.
@@ -23,8 +23,9 @@ function map(w: number, h: number, r: number, bezel: number) {
   g.putImageData(im, 0, 0)
   return c.toDataURL()
 }
-export function Glass({ className = '', children, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  const ref = useRef<HTMLDivElement>(null), id = 'l' + useId().replace(/\W/g, '')
+/** La lentille, pour n'importe quel élément : le style à poser, et le filtre à mettre dedans */
+export function useLens(ref: RefObject<HTMLElement | null>, blur = 4) {
+  const id = 'l' + useId().replace(/\W/g, '')
   const [m, setM] = useState<{ w: number; h: number; src: string } | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -39,9 +40,11 @@ export function Glass({ className = '', children, ...rest }: HTMLAttributes<HTML
     const ro = new ResizeObserver(() => { clearTimeout(t); t = window.setTimeout(draw, 60) })
     ro.observe(el); return () => { ro.disconnect(); clearTimeout(t) }
   }, [])
-  return <div {...rest} ref={ref} className={'glass ' + className} style={m ? { ...rest.style, backdropFilter: `url(#${id})` } : rest.style}>
-    {m && <svg className="lens" aria-hidden width="0" height="0"><filter id={id} x="0" y="0" width={m.w} height={m.h} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b" /><feImage href={m.src} x="0" y="0" width={m.w} height={m.h} result="m" preserveAspectRatio="none" />
-      <feDisplacementMap in="b" in2="m" scale="58" xChannelSelector="R" yChannelSelector="G" result="d" /><feColorMatrix in="d" type="saturate" values="1.7" /></filter></svg>}
-    {children}</div>
+  return { style: m ? { backdropFilter: `url(#${id})` } : undefined, lens: m && <svg className="lens" aria-hidden width="0" height="0"><filter id={id} x="0" y="0" width={m.w} height={m.h} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation={blur} result="b" /><feImage href={m.src} x="0" y="0" width={m.w} height={m.h} result="m" preserveAspectRatio="none" />
+      <feDisplacementMap in="b" in2="m" scale="58" xChannelSelector="R" yChannelSelector="G" result="d" /><feColorMatrix in="d" type="saturate" values="1.75" /></filter></svg> }
+}
+export function Glass({ className = '', children, blur, ...rest }: HTMLAttributes<HTMLDivElement> & { blur?: number }) {
+  const ref = useRef<HTMLDivElement>(null), l = useLens(ref, blur)
+  return <div {...rest} ref={ref} className={'glass ' + className} style={{ ...rest.style, ...l.style }}>{l.lens}{children}</div>
 }

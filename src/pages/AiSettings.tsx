@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Brain, Cpu, ExternalLink, Plus, RefreshCw } from 'lucide-react'
+import { Bot, Brain, Cpu, ExternalLink, LogIn, Plus, RefreshCw } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { Confirm, Modal, Segment } from '../ui'
 import { bookSpend, readAccount, useAccounts, walletOf } from '../wallet'
@@ -11,8 +11,9 @@ import { askServer, baseUrl, CLAUDE, listModels } from '../lib/ai'
 import { agentsOf } from '../lib/presets'
 import { aiOrder } from '../lib/engine'
 import { mark, useBeats } from '../pulse'
-import { localToken } from '../lib/local'
-import { ago, today } from '../lib/logic'
+import { local, localToken } from '../lib/local'
+import { KeyDoor } from './KeyDoor'
+import { ago, hostOf, today } from '../lib/logic'
 import { wireOf } from '../ask'
 import type { AiServer } from '../types'
 import { Select, Suggest } from '../select'
@@ -56,6 +57,12 @@ function Common({ onLink }: { onLink(): void }) {
     {ask && <Confirm title="Appliquer à toute l’équipe ?" text={`${apart.length} agents ont un réglage à part. Il sera remplacé.`} action="Appliquer" onClose={() => setAsk(false)} onYes={apply} />}</section>
 }
 /** Relier une IA : une clé à coller, le reste est trouvé et vérifié */
+/** OpenRouter : une vraie connexion, sans clé à copier. Un seul compte ouvre des centaines de modèles. */
+function OpenRouterSign({ onKey }: { onKey(k: string): void }) {
+  const { demo, toast } = useApp(), [busy, setBusy] = useState(false), [err, setErr] = useState(''), live = useRef(true); useEffect(() => { live.current = true; return () => { live.current = false } }, [])
+  const go = async () => { if (demo) return setErr('Marche dans ta version installée'); if (!localToken()) return setErr('Ouvre YAK avec « lancer-yak.cmd » pour cette connexion.'); setErr(''); setBusy(true); const w = window.open('', 'yak-connexion', 'width=560,height=760'); try { const r = await local<{ state: string; auth: string }>('compte/start', { kind: 'openrouter' }); if (w) { w.opener = null; w.location.replace(r.auth) } for (const end = Date.now() + 9 * 60_000; live.current;) { await new Promise(x => setTimeout(x, 1500)); if (Date.now() > end) throw new Error('Trop long. Recommence quand tu veux.'); const c = (await local<{ conn?: { access: string } }>('mcp/result', { state: r.state })).conn; if (c) { onKey(c.access); toast('OpenRouter a donné l’accès. Clique sur Relier.'); return } } } catch (e) { w?.close(); setErr((e as Error).message) } finally { setBusy(false) } }
+  return <div className="kdoor"><div className="btns"><button type="button" className="btn" disabled={busy} onClick={go}><LogIn size={16} aria-hidden />{busy ? 'Connecte-toi dans la fenêtre…' : 'Se connecter avec OpenRouter'}</button></div><p className="quiet">Un seul compte ouvre Claude, GPT, Gemini, DeepSeek et beaucoup d’autres. Tu paies à l’usage chez eux.</p>{err && <p className="err" role="alert">{err}</p>}</div>
+}
 export function ServerForm({ item, start, paste = '', onClose }: { item?: AiServer; start?: string; paste?: string; onClose(): void }) {
   const pre = PRE.find(x => x.name === start) ?? PRE.find(x => x.url && baseUrl(x.url) === item?.url), easy = !!pre?.keys
   const { data, vault, save, remove, toast, demo, store } = useApp(), old = data.secrets.find(s => s.id === 'cx-ai-' + item?.id), [v, setV] = useState<AiServer>(item ?? { id: newId(), name: pre && pre.url ? pre.name : '', url: pre?.url ?? '', model: '', via: pre?.home || undefined, createdAt: new Date().toISOString() }), [key, setKey] = useState(paste), [err, setErr] = useState(''), [ok, setOk] = useState(''), [busy, setBusy] = useState(''), [ask, setAsk] = useState(false), [del, setDel] = useState(false), [all, setAll] = useState(!item && !data.ai.length), [pi, setPi] = useState([item?.priceIn, item?.priceOut].map(x => x === undefined ? '' : String(x).replace('.', ','))), set = (x: Partial<AiServer>) => { setV(o => ({ ...o, ...x })); setOk('') }
@@ -88,6 +95,7 @@ export function ServerForm({ item, start, paste = '', onClose }: { item?: AiServ
   const keyBox = <div className="field full"><label htmlFor="vk">{easy ? `Clé API ${pre!.name}` : 'Clé, si le serveur en demande une'}</label><input id="vk" type="password" className="pw" autoComplete="off" autoFocus={easy} placeholder={old ? 'Déjà enregistrée. Colle une nouvelle clé pour la changer.' : easy ? 'Colle ta clé ici' : 'Facultatif'} value={key} onChange={e => { setKey(e.target.value); setErr('') }} /><small>Chiffrée dans ton coffre. Elle ne part que vers {pre?.name ?? 'ton serveur'}.</small></div>
   return <Modal guard icon={Cpu} title={item ? item.name : `Relier ${pre?.name ?? 'une IA'}`} sub={pre?.what ?? 'Compatible avec le format OpenAI'} onClose={onClose}><form onSubmit={e => { e.preventDefault(); link() }} noValidate>
     {easy && !item && <ol className="steps"><li><a className="link" href={pre!.keys} target="_blank" rel="noopener noreferrer">Ouvre la page des clés {pre!.name} <ExternalLink size={15} aria-hidden /></a> {pre!.mine ? 'si tu dois créer ou copier ta clé' : 'et crée une clé nommée YAK'}.</li><li>Colle-la ici, puis « Relier ». YAK teste la clé, choisit le modèle et lit les prix.</li></ol>}
+    {easy && !item && (pre!.name === 'OpenRouter' ? <OpenRouterSign onKey={k => { setKey(k); setErr('') }} /> : !pre!.mine && <KeyDoor host={hostOf(pre!.keys)} name={pre!.name} page={pre!.keys!} match={pre!.name === 'Gemini' ? /^AIza[\w-]{20,}$/ : pre!.name === 'Groq' ? /^gsk_\w{20,}$/ : pre!.name === 'Mistral' ? /^\w{32}$/ : /^sk-(?!ant-)[\w-]{20,}$/} onKey={k => { setKey(k); setErr('') }} />)}
     {easy ? <>{keyBox}{item && v.models && v.models.length > 1 && <div className="field"><label htmlFor="vm1">Modèle</label><Select id="vm1" value={v.model} onChange={e => set({ model: e.target.value })}>{v.models.map(m => <option key={m} value={m}>{m}</option>)}</Select></div>}</> : <>{more}{keyBox}</>}
     <div className="field full"><label className="switch"><input type="checkbox" role="switch" checked={all} onChange={e => setAll(e.target.checked)} />Utiliser en premier, pour tous mes agents, mes mails et mes devis</label>{!all && !item && data.ai.length > 0 && <small>Elle prendra le relais si {aiOrder(data.ai)[0].name} ne répond pas.</small>}</div>
     {easy && <details><summary>Réglages avancés</summary>{more}</details>}

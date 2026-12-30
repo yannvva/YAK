@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { freeSlots, holiday } from '../src/lib/answer.ts'
+import { freeSlots } from '../src/lib/answer.ts'
+import { holiday } from '../src/lib/enchaine.ts'
 import { askFor, hitsOf, queriesFor, readDraft, worthSearch } from '../src/lib/post.ts'
 test('publication : résultats lus, réseaux et doublons écartés', () => {
   const l = hitsOf('Title: Expo au Louvre\nURL: https://www.louvre.fr/expo\nPublished Date: 2026-11-02T00:00:00.000Z\nText: Du 3 mars au 5 juillet 2027.\n\nTitle: Insta\nURL: https://www.instagram.com/p/x\nText: non\n\nTitle: Double\nURL: https://louvre.fr/expo/\nText: idem')

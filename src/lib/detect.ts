@@ -9,8 +9,8 @@ export function detect(raw: string): Guess | null {
   if (/^pk_(live|test)_/.test(k)) return { stop: 'C’est la clé publique de Stripe : elle ne peut rien lire. Il faut une clé qui commence par rk_.' }
   if (/^sb_secret_/.test(k)) return { stop: 'C’est la clé secrète de Supabase : elle donne tous les droits. Prends la clé publique, sb_publishable_….' }
   if (/^sb_publishable_|^https:\/\/[a-z]{20}\.supabase\.co/.test(k)) return { to: 'supabase', name: 'Supabase' }
-  if (/^GOCSPX-/.test(k)) return { stop: 'C’est le code secret de Google. YAK a besoin de l’identifiant client, qui finit par .apps.googleusercontent.com.' }
-  if (/^\d+-\w+\.apps\.googleusercontent\.com$/.test(k)) return { to: 'drive', name: 'Google Drive' }
+  if (/^GOCSPX-/.test(k)) return { to: 'drive', name: 'Google' }
+  if (/^\d+-\w+\.apps\.googleusercontent\.com$/.test(k)) return { to: 'drive', name: 'Google' }
   if (/^AIza[\w-]{20,}$/.test(k)) return { to: 'ia', name: 'Gemini', ia: 'Gemini' }
   if (/^nfp_\w+/.test(k)) return { to: 'netlify', name: 'Netlify' }
   if (/^gsk_\w+/.test(k)) return { to: 'ia', name: 'Groq', ia: 'Groq' }

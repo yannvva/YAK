@@ -14,7 +14,7 @@ export const HUBS: Record<HubId, { name: string; does: string; page: string; how
 /** Droits de lecture demandés à Google, pour l'audience et la recherche */
 export const GOOGLE = ['https://www.googleapis.com/auth/analytics.readonly', 'https://www.googleapis.com/auth/webmasters.readonly']
 export type Get = (url: string, token: string, body?: unknown) => Promise<any>
-const say = (name: string, s: number) => new Error(s === 401 ? 'expired' : s === 403 ? `${name} refuse l’accès. Vérifie les droits${/Google|Analytics|Search/.test(name) ? ' et active l’API dans Google Cloud' : ' du jeton'}.` : `${name} a répondu ${s}.`)
+const say = (name: string, s: number) => new Error(s === 401 ? 'expired' : s === 429 && /Fiches/.test(name) ? 'attente' : s === 403 ? `${name} refuse l’accès. Vérifie les droits${/Google|Analytics|Search|Fiches/.test(name) ? ' et active l’API dans Google Cloud' : ' du jeton'}.` : `${name} a répondu ${s}.`)
 export const plain = (name: string, f: typeof fetch = fetch): Get => async (url, token, body) => { let r: Response; try { r = await f(url, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + token, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20_000) }) } catch { throw new Error('bloque') } if (!r.ok) throw say(name, r.status); return r.json() }
 
 type Site = { name: string; hosts: string[]; repo?: string; admin: string; state: string; at?: string; url?: string }

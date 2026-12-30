@@ -5,8 +5,8 @@ import { AppIcon } from '../parts'
 import { day, Empty, IconBtn, Modal, ProjectSelect, Segment, useFilter } from '../ui'
 import { bars, health, incidentCsv, incidents, INC_LABEL, lasted, minutes, outage, pct, SPANS, speed, uptime, type Span } from '../lib/monitor'
 import { useMeasure } from '../connect'
-import { local, localToken } from '../lib/local'
-import { fromSite, type SiteInfo } from '../lib/site'
+import { localToken } from '../lib/local'
+import { useReadSite } from '../ops'
 import { ago, daysBetween, hostOf, safeUrl, today } from '../lib/logic'
 import type { Check, Incident, Project } from '../types'
 import { Select } from '../select'
@@ -15,13 +15,6 @@ const pathOf = (u: string) => { try { return new URL(u).pathname } catch { retur
 
 const at = (s: string) => new Date(s).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 /** Lit les informations publiques du site et complète le dossier */
-export function useReadSite(p: Project) {
-  const { data, patch, save, toast, demo } = useApp(), [busy, setBusy] = useState(false)
-  return { busy, async run() {
-    if (demo) return toast('La lecture marche dans ta version installée, avec le lanceur'); if (!localToken()) return toast('Relie le lanceur local dans Réglages : il lit le site à ta place', true); const url = safeUrl(p.url); if (!url) return
-    setBusy(true); try { const i = await local<SiteInfo>('site', { url }), r = fromSite(p, i, data, new Date().toISOString()); patch('projects', p.id, r.part, i.thin ? 'Site lu. Il se construit dans le navigateur : peu de texte est visible' : 'Dossier complété depuis le site'); r.mails.forEach(address => save('mailboxes', { id: newId(), address, projectId: p.id, usage: 'Lue sur le site', createdAt: new Date().toISOString() })) } catch (e) { toast((e as Error).message, true) } finally { setBusy(false) }
-  } }
-}
 /** Une case par jour sur la période, ou les derniers tests sur 24 h */
 function Strip({ c, span }: { c: Check; span: Span }) {
   if (span === '1') { const l = (c.hist ?? []).slice(-48), top = Math.max(300, ...l.map(x => x.ms ?? 0)); if (l.length < 2) return <p className="quiet">L’historique se remplit à chaque test.</p>
@@ -48,7 +41,7 @@ export function SiteCard({ p, full, span: given }: { p: Project; full?: boolean;
     {c && !c.ok && c.local && <p className="quiet soft2">Ton navigateur n’a pas pu l’ouvrir. Certains sites bloquent ce test sans être en panne : ouvre le lien pour vérifier.</p>}
     {live.map(x => <p key={x.id} className="livei" role="status"><TriangleAlert size={16} aria-hidden /><span><b>{INC_LABEL[x.kind]}{x.url && ` : ${pathOf(x.url)}`}</b>{x.why}, depuis {lasted(minutes(x))}</span></p>)}
     {!given && <Segment label="Période" value={span} onChange={x => setOwn(x as Span)} options={SPANS} />}{c && <Strip c={c} span={span} />}
-    <div className="metrics"><div><span>Disponibilité</span><b className={c && (uptime(c, span) ?? 100) < 99 ? 'err' : ''}>{c ? pct(uptime(c, span)) : '—'}</b></div><div><span>Incidents</span><b>{c ? inc.length : '—'}</b>{out.down > 0 && <small>{lasted(out.down)} d’arrêt</small>}</div><div><span>Réponse</span><b className={v && v.p95 > 2000 ? 'err' : ''}>{v ? `${v.avg} ms` : '—'}</b>{v && <small title="95 tests sur 100 sont plus rapides">95 % sous {v.p95} ms</small>}</div><Days label="Certificat" s={c?.sslExpires} warn={21} local={c?.local} /><Days label="Domaine" s={c?.domainExpires} warn={45} local={c?.local} />{ps?.scores && <div><span>Vitesse Google</span><b className={ps.scores.performance < 50 ? 'err' : ''}>{ps.scores.performance} / 100</b></div>}</div>
+    {!c ? <p className="quiet">{wait ? 'Premier test en cours.' : 'Pas encore testé. « Tester » vérifie qu’il répond, son temps de réponse et ses dates d’expiration.'}</p> : <div className="metrics"><div><span>Disponibilité</span><b className={c && (uptime(c, span) ?? 100) < 99 ? 'err' : ''}>{c ? pct(uptime(c, span)) : '—'}</b></div><div><span>Incidents</span><b>{c ? inc.length : '—'}</b>{out.down > 0 && <small>{lasted(out.down)} d’arrêt</small>}</div><div><span>Réponse</span><b className={v && v.p95 > 2000 ? 'err' : ''}>{v ? `${v.avg} ms` : '—'}</b>{v && <small title="95 tests sur 100 sont plus rapides">95 % sous {v.p95} ms</small>}</div><Days label="Certificat" s={c?.sslExpires} warn={21} local={c?.local} /><Days label="Domaine" s={c?.domainExpires} warn={45} local={c?.local} />{ps?.scores && <div><span>Vitesse Google</span><b className={ps.scores.performance < 50 ? 'err' : ''}>{ps.scores.performance} / 100</b></div>}</div>}
     {h && <p className="hstate"><span className={'pill ' + HEALTH[h.level][1]}>{HEALTH[h.level][0]}</span>{h.why.length > 0 && <span>{h.why.join(', ')}</span>}</p>}
     {!full && <button className="link moreb" aria-expanded={more} onClick={() => setMore(!more)}><ChevronDown size={16} aria-hidden />{more ? 'Moins de détails' : ['Détails', p.watch?.length && `${p.watch.length} page${p.watch.length > 1 ? 's' : ''} suivie${p.watch.length > 1 ? 's' : ''}`, miss.length && `${miss.length} point${miss.length > 1 ? 's' : ''} à corriger`].filter(Boolean).join(', ')}</button>}
     {more && <>{c && <Curve c={c} />}
@@ -93,7 +86,7 @@ function Setup({ cloud, onClose }: { cloud: boolean; onClose(): void }) {
     <Step ok title="Test par ton navigateur" text="Toujours actif quand YAK est ouvert. Il dit seulement si le site s’ouvre." />
     <Step ok={linked} title="Test complet par le lanceur" text="Code de réponse, pages suivies, certificat et nom de domaine, toutes les 15 minutes tant que YAK est ouvert." act={linked ? undefined : <button className="btn ghost sm" onClick={() => { onClose(); go('connexions') }}>Relier</button>} />
     <Step ok={on} title="Alertes sur cet ordinateur" text="Une notification quand un site tombe en panne, puis quand il revient." act={<button className="btn ghost sm" onClick={bell}>{on ? 'Couper' : 'Activer'}</button>} />
-    <Step ok={cloud} title="Surveillance en continu" text="Même YAK fermé, toutes les 30 minutes. Elle demande un petit programme en ligne, expliqué dans LISEZ-MOI, partie Surveillance." /></ul></div></Modal>
+    <Step ok={cloud} title="Surveillance en continu" text="Même YAK fermé, toutes les 30 minutes. Dans le dossier de YAK, double-clique sur « surveillance-en-ligne.cmd » : il installe tout dans ton Supabase et prévient ton téléphone." /></ul></div></Modal>
 }
 const TABS = { sites: 'Sites', incidents: 'Incidents', expirations: 'Expirations' }
 export function Monitor({ sub }: { sub?: string }) {

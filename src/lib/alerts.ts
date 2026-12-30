@@ -50,6 +50,7 @@ function findAlerts(d: Data, now: string): Alert[] {
     }
     if (g?.error) add('soon', 'ge' + p.id, p.id, 'code', g.error)
     if (sb && !sb.ok) add('urgent', 'sb' + p.id, p.id, 'infra', 'Supabase ne répond pas')
+    for (const s of d.sync) if (s.base && s.projectId === p.id) { const open = s.base.tables.filter(t => t.open).length; if (s.error) add('soon', 'dbe' + s.id, p.id, 'base', `La base ${s.base.name} n’a pas pu être lue`); else if (open) add('soon', 'dbo' + s.id, p.id, 'base', `${open} table${open > 1 ? 's' : ''} sans règle d’accès dans ${s.base.name}`) }
     if (mt) add('soon', 'mt' + p.id, p.id, 'contacts', `${mt} mail${mt > 1 ? 's' : ''} important${mt > 1 ? 's' : ''} à traiter`)
     if (ml > mt) add('info', 'ml' + p.id, p.id, 'contacts', `${ml - mt} autre${ml - mt > 1 ? 's' : ''} message${ml - mt > 1 ? 's' : ''} non lu${ml - mt > 1 ? 's' : ''}`)
     const st = d.sync.find(x => x.id === 'st-' + p.id)

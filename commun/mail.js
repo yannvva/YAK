@@ -17,7 +17,7 @@ const people = s => String(s ?? '').split(/[,;]+/).map(x => x.trim()).filter(Boo
 /** Contrôle une demande avant toute connexion ; renvoie un message clair si elle est incomplète */
 export function checkCall(d) {
   if (!d || !OPS.includes(d.op)) return 'Demande non reconnue'
-  if (d.port !== 993 || !str(d.host, 253) || !str(d.user, 254) || !str(d.pass, 500) || !d.user || !d.pass) return 'Réglages de la boîte incomplets : serveur, port 993, identifiant et mot de passe'
+  if (![993, 143].includes(d.port) || !str(d.host, 253) || !str(d.user, 254) || !str(d.pass ?? '', 500) || d.access != null && (!str(d.access, 12_000) || /[\s\0]/.test(d.access)) || !d.user || !d.pass && !d.access) return 'Réglages de la boîte incomplets : serveur, port 993 ou 143, identifiant et mot de passe'
   if (['body', 'file', 'flag', 'move'].includes(d.op) && !(Number.isSafeInteger(d.uid) && d.uid > 0)) return 'Message non reconnu'
   if (d.folder != null && (!str(d.folder, 300) || /[\0\r\n]/.test(d.folder))) return 'Dossier non reconnu'
   if (d.op === 'thread' && !MAIL.test(d.who ?? '')) return 'Adresse non reconnue'
@@ -31,8 +31,11 @@ export function checkCall(d) {
     const to = [...people(m.to), ...people(m.cc)]
     if (!people(m.to).length || to.length > 20 || to.some(x => !MAIL.test(x))) return 'Vérifie les adresses des destinataires'
     if (!m.text.trim()) return 'Le message est vide'
+    if (m.files != null) { if (!Array.isArray(m.files) || m.files.length > 10 || m.files.some(f => !str(f?.name, 200) || !f.name.trim() || /[\0-\x1f\\/]/.test(f.name) || typeof f.data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data))) return 'Pièce jointe non reconnue'; if (m.files.reduce((n, f) => n + f.data.length, 0) > 20_200_000) return 'Pièces jointes trop lourdes : 15 Mo au plus' }
   }
 }
+/** Mot de passe, ou accès donné par Google et Microsoft */
+const authIn = d => d.access ? { user: d.user, accessToken: d.access } : { user: d.user, pass: d.pass }, authOut = d => d.access ? { type: 'OAuth2', user: d.user, accessToken: d.access } : { user: d.smtpUser || d.user, pass: d.smtpPass || d.pass }
 const no = e => new Error(e.authenticationFailed || e.code === 'EAUTH' ? 'Identifiant ou mot de passe refusé. Gmail, Yahoo et iCloud demandent un mot de passe d’application.' : 'Connexion au serveur mail impossible')
 const USE = { '\\Inbox': 'inbox', '\\Sent': 'sent', '\\Drafts': 'drafts', '\\Trash': 'trash', '\\Junk': 'junk', '\\Archive': 'archive', '\\All': 'all' }
 const ORDER = ['inbox', 'drafts', 'sent', 'archive', 'all', 'junk', 'trash']
@@ -42,8 +45,8 @@ const mailOf = (p, a) => p.reduce((o, x) => o ?? (x[a] || undefined), undefined)
 /** Le message sans l'historique recopié dessous */
 export const fresh = t => t.split(/^\s*(?:Le .{5,120}:\s*$|Le .{5,120}a écrit\s*:|On .{5,120}wrote:|-{2,}\s*(?:Message d.origine|Original Message)|De\s?: .+)/m)[0].split('\n').filter(l => !/^\s*>/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim()
 async function send(d, extra) {
-  const t = createTransport({ host: d.smtp, port: d.smtpPort, secure: d.smtpPort === 465, requireTLS: d.smtpPort !== 465, auth: { user: d.user, pass: d.pass }, connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 40000, disableFileAccess: true, disableUrlAccess: true, ...extra })
-  const m = d.mail, msg = { from: m.from, to: people(m.to), cc: people(m.cc), subject: m.subject, text: m.text, ...(m.reply && { inReplyTo: m.reply, references: [m.refs, m.reply].filter(Boolean).join(' ') }) }
+  const t = createTransport({ host: d.smtp, port: d.smtpPort, secure: d.smtpPort === 465, requireTLS: d.smtpPort !== 465, auth: authOut(d), connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 40000, disableFileAccess: true, disableUrlAccess: true, ...extra })
+  const m = d.mail, msg = { from: typeof m.name === 'string' && m.name.trim() ? { name: m.name.replace(/[\r\n<>"]/g, ' ').trim().slice(0, 80), address: m.from } : m.from, to: people(m.to), cc: people(m.cc), subject: m.subject, text: m.text, ...(m.files?.length && { attachments: m.files.map(f => ({ filename: f.name, content: Buffer.from(f.data, 'base64') })) }), ...(m.reply && { inReplyTo: m.reply, references: [m.refs, m.reply].filter(Boolean).join(' ') }) }
   const raw = await new MailComposer(msg).compile().build(), id = /^message-id:\s*(<[^>]+>)/im.exec(raw.toString('utf8', 0, 4000))?.[1]
   try { await t.sendMail({ envelope: { from: m.from, to: [...msg.to, ...msg.cc] }, raw }) } catch (e) { throw e.code === 'EAUTH' ? no(e) : e.responseCode ? new Error(`Le serveur a refusé le message : ${String(e.response).slice(0, 160)}`) : new Error('Connexion au serveur d’envoi impossible') } finally { t.close() }
   return { raw, id }
@@ -51,9 +54,9 @@ async function send(d, extra) {
 /** Une action sur une boîte. Rien n'est gardé ici : le mot de passe arrive à chaque demande. */
 export async function mailbox(d, options = {}, smtpOptions = {}) {
   const sent = d.op === 'send' ? await send(d, smtpOptions) : null
-  const c = new ImapFlow({ host: d.host, port: d.port, secure: true, auth: { user: d.user, pass: d.pass }, logger: false, connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 40000, ...options })
+  const c = new ImapFlow({ host: d.host, port: d.port, secure: d.port === 993, ...(d.port !== 993 && { doSTARTTLS: true }), auth: authIn(d), logger: false, connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 40000, ...options })
   c.on('error', () => {})
-  try { await c.connect() } catch (e) { if (sent) return { ok: true, note: 'Message envoyé, mais sa copie n’a pas été rangée dans Envoyés.' }; throw no(e) }
+  try { await c.connect() } catch (e) { if (d.access && (e.authenticationFailed || e.code === 'EAUTH')) throw new Error('Le compte refuse la lecture par IMAP. Vérifie que l’IMAP est permis dans les réglages de cette boîte, puis reconnecte-la.'); if (sent) return { ok: true, note: 'Message envoyé, mais sa copie n’a pas été rangée dans Envoyés.' }; throw no(e) }
   const find = async use => (await c.list()).find(f => USE[f.specialUse] === use)
   try {
     if (sent) {
@@ -66,7 +69,7 @@ export async function mailbox(d, options = {}, smtpOptions = {}) {
     }
     if (d.op === 'test') {
       const n = (await c.status('INBOX', { messages: true })).messages ?? 0; let note = `${n} message${n > 1 ? 's' : ''} dans la boîte de réception.`
-      if (d.smtp) { const t = createTransport({ host: d.smtp, port: d.smtpPort, secure: d.smtpPort === 465, requireTLS: d.smtpPort !== 465, auth: { user: d.user, pass: d.pass }, connectionTimeout: 15000, ...smtpOptions }); try { await t.verify() } catch (e) { throw new Error(`La lecture marche, pas l’envoi : ${no(e).message}`) } finally { t.close() } note += ' L’envoi marche aussi.' }
+      if (d.smtp) { const t = createTransport({ host: d.smtp, port: d.smtpPort, secure: d.smtpPort === 465, requireTLS: d.smtpPort !== 465, auth: authOut(d), connectionTimeout: 15000, ...smtpOptions }); try { await t.verify() } catch (e) { throw new Error(`La lecture marche, pas l’envoi : ${no(e).message}`) } finally { t.close() } note += ' L’envoi marche aussi.' }
       return { ok: true, note }
     }
     if (d.op === 'folders') {

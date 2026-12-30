@@ -1,3 +1,4 @@
+import { lockTasks, unlockPart } from './lib/enchaine'
 import { whereIs } from './lib/where'
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Splash } from './pages/Idle'
@@ -8,6 +9,7 @@ import { local, localToken } from './lib/local'
 import { record } from '../commun/record.js'
 import { asMember, expired, ownOnly, pagesFor, rubOf, type Right, type Rub, type Share, type TeamState } from './lib/team'
 import { kidOf } from './lib/vault'
+import { fixRoute } from './lib/suite'
 import { COLLS, PAGES, type Attach, type Check, type Draft, type Coll, type Data, type Item, type Page, type Project, type Store } from './types'
 
 const EMPTY = Object.fromEntries(COLLS.map(c => [c, []])) as unknown as Data
@@ -21,14 +23,14 @@ type Ctx = {
   save<C extends Coll>(c: C, item: Data[C][number], msg?: string): void
   patch<C extends Coll>(c: C, id: string, part: Partial<Data[C][number]>, msg?: string): void
   /** Plusieurs changements d'un coup, avec une seule annulation qui remet tout en place */
-  apply(l: Change[], msg?: string): void
+  /** who : agent ou règle qui écrit, et pourquoi ; say : ligne d'historique quand rien ne s'affiche */ apply(l: Change[], msg?: string, who?: { by?: string; why?: string; say?: string; /** say est déjà une phrase complète */ full?: boolean }): void
   /** false : on ne sait pas encore si un coffre existe */ metaSure: boolean
   /** Accès ouvert par-dessus la page */ secret: string; setSecret(id: string): void
   /** Ouvre un mouvement d'argent prérempli */
   pay: object | null; setPay(p: object | null): void
   remove(items: [Coll, string][], msg?: string): void
   /** Pièce donnée à un agent, brouillon de mail, menu Créer */ attach: Attach | null; setAttach(a: Attach | null): void; draft: Draft | null; setDraft(d: Draft | null): void; creating: string | null; setCreating(p: string | null): void
-  /** Teste si les sites répondent à ce navigateur */ testSites(ids?: string[]): void; testing: string[]; online: boolean; /** changements gardés sur l'appareil, pas encore envoyés */ waiting: number
+  /** Teste si les sites répondent à ce navigateur */ testSites(ids?: string[]): Promise<void>; testing: string[]; online: boolean; /** changements gardés sur l'appareil, pas encore envoyés */ waiting: number
   toast(msg: string, bad?: boolean, undo?: () => void, see?: () => void): void
   project(id?: string): Project | undefined
   vault: CryptoKey | null; setVault(k: CryptoKey | null): void
@@ -41,12 +43,12 @@ export const newId = () => crypto.randomUUID()
 // Adresse « #projet-xxx » <-> page « projet/xxx »
 const readHash = () => {
   const h = location.hash.slice(1), m = h.match(/^projet-(.+?)(?:-([a-z]+))?$/)
-  if (!m) return h ? h.replace('-', '/') : 'dashboard'
+  if (!m) return h ? fixRoute(h.replace('-', '/')) : 'dashboard'
   return m[2] && m[2] in PAGES ? `projet/${m[1]}/${m[2]}` : 'projet/' + h.slice(7)
 }
 export const hashOf = (r: string) => '#' + r.replaceAll('/', '-')
 
-const nameOf = (x: any): string => x.title ?? x.label ?? x.name ?? x.address ?? ''
+const nameOf = (x: any): string => x.title ?? x.label ?? x.name ?? x.address ?? x.text?.slice(0, 80) ?? ''
 const LOGGED: Coll[] = ['projects', 'tasks', 'deadlines', 'money', 'docs', 'contacts', 'mailboxes', 'items', 'secrets', 'notes']
 const KEEP = 200
 const RECHECK = 15 * 60_000
@@ -64,10 +66,10 @@ export class Guard extends Component<{ children: ReactNode }, { e: Error | null 
   render() { return this.state.e ? <div className="gate"><h1>Cette page n’a pas pu s’afficher</h1><p>Tes données ne sont pas touchées. Détail : {this.state.e.message}</p><div className="btns"><button className="btn" onClick={() => { history.replaceState(null, '', '#dashboard'); location.reload() }}>Revenir au Dashboard</button><button className="btn ghost" onClick={() => { history.replaceState(null, '', '#reglages-sauvegarde'); location.reload() }}>Ouvrir la sauvegarde</button></div></div> : this.props.children }
 }
 export function AppProvider({ store, demo, children }: { store: Store; demo: boolean; children: ReactNode }) {
-  const [team, setTeam] = useState<TeamState | null>(null), [view, setView] = useState<View | null>(null), [raw, setData] = useState<Data>(EMPTY), [seen, setSeen] = useState<Record<string, Check>>(() => { try { return JSON.parse(localStorage.getItem('yvpro-tests') ?? '{}') } catch { return {} } }), [testing, setTesting] = useState<string[]>([]), [online, setOnline] = useState(navigator.onLine), [waiting, setWaiting] = useState(0)
+  const [team, setTeam] = useState<TeamState | null>(null), [view, setView] = useState<View | null>(null), [raw0, setData] = useState<Data>(EMPTY), [seen, setSeen] = useState<Record<string, Check>>(() => { try { return JSON.parse(localStorage.getItem('yvpro-tests') ?? '{}') } catch { return {} } }), [testing, setTesting] = useState<string[]>([]), [online, setOnline] = useState(navigator.onLine), [waiting, setWaiting] = useState(0)
   // Sans fonction de surveillance, le test fait par ce navigateur sert d'état du site
   useEffect(() => store.team?.subscribe(setTeam), [store])
-  const full = useMemo<Data>(() => { const have = new Set(raw.checks.filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === safeUrl(c.url))).map(c => c.id)), more = Object.values(seen).filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === c.url) && !have.has(c.id)); return more.length ? { ...raw, checks: [...raw.checks.filter(c => !more.some(m => m.id === c.id)), ...more] } : raw }, [raw, seen])
+  const full = useMemo<Data>(() => { const raw = { ...raw0, tasks: lockTasks(raw0.tasks) }, have = new Set(raw.checks.filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === safeUrl(c.url))).map(c => c.id)), more = Object.values(seen).filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === c.url) && !have.has(c.id)); return more.length ? { ...raw, checks: [...raw.checks.filter(c => !more.some(m => m.id === c.id)), ...more] } : raw }, [raw0, seen]), raw = raw0
   const got = useMemo(() => new Map((team?.shares ?? []).filter(s => s.ownerId !== team!.me.id && s.state === 'accepte' && !expired(s, today())).map(s => [s.projectId, s])), [team])
   const data = useMemo(() => view ? asMember(full, view.projectId, view.parts) : full, [full, view]), own = useMemo(() => ownOnly(data, new Set([...got.keys(), ...data.projects.filter(p => p.by).map(p => p.id)])), [data, got])
   const [ready, setReady] = useState<Set<Coll>>(new Set())
@@ -124,7 +126,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
   const memory = useRef(seen); memory.current = seen
   const sites = useRef<Project[]>([]); sites.current = raw.projects
   const testSites = useCallback(async (ids?: string[]) => {
-    if (demo) return toast('La vérification marche dans ta version installée, pas dans cette démonstration')
+    if (demo) { toast('La vérification marche dans ta version installée, pas dans cette démonstration'); return }
     // Une page en https ne peut pas tester un site en http ; en pause, on ne teste pas tout seul
     const l = sites.current.filter(p => ids ? ids.includes(p.id) : p.status !== 'pause').flatMap(p => { const url = safeUrl(p.url); return url && (url.startsWith('https:') || location.protocol === 'http:') ? [{ id: p.id, url }] : [] })
     if (!l.length || !navigator.onLine) return
@@ -159,7 +161,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
 
   const value = useMemo<Ctx>(() => {
     const fail = (e: Error) => toast(`Non enregistré : ${(e as { code?: string }).code ?? e.message}`, true)
-    const write = (pid: string, text: string) => store.save('journal', { id: newId(), projectId: pid, text, at: new Date().toISOString() }).catch(fail)
+    const write = (pid: string, text: string, who?: { by?: string; why?: string }) => store.save('journal', { id: newId(), projectId: pid, text, at: new Date().toISOString(), ...(who?.by && { by: who.by }), ...(who?.why && { why: who.why.slice(0, 300) }) }).catch(fail)
     const pidOf = (c: Coll, item: { id: string }) => !LOGGED.includes(c) || got.has((item as { projectId?: string }).projectId ?? '') ? undefined : c === 'projects' ? item.id : (item as { projectId?: string }).projectId
     /** Achat fournisseur créé, modifié ou supprimé : le stock du produit suit */
     const stockOf = (was: Item | null, now: Item | null) => (was ?? now)?.type === 'achat' ? buyMove(was, now, data.items) : []
@@ -167,7 +169,8 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     /** Refus dit tout de suite, au lieu d'un échec venu de la base */
     const refused = (l: { c: Coll; x: { id?: string; projectId?: string; type?: string } }[]) => { for (const { c, x } of l) { const pid = c === 'projects' ? x.id : x.projectId, a = access(pid); if (view && c !== 'journal') return a.edit ? 'Aperçu : rien n’est enregistré' : 'Lecture seule : cette personne ne peut rien changer'; if (a.mine) continue; if (c === 'projects') return `Seul ${a.share?.ownerName ?? 'son propriétaire'} peut modifier ce projet`; if (!a.edit) return `Dossier en lecture seule. Demande le droit de modifier à ${a.share?.ownerName ?? 'son propriétaire'}`; const r = rubOf(c, x); if (!r || !a.parts!.includes(r)) return 'Cette rubrique n’est pas partagée avec toi' } return '' }
     const goTo = (r: string) => { setRoute(r); try { if (location.hash !== hashOf(r)) { history.replaceState({ ...history.state, y: Math.round(scrollY) }, ''); history.pushState({ y: 0 }, '', hashOf(r)) } } catch { /* cadre restreint */ } scrollTo(0, 0) }
-    const apply = (l: Change[], msg?: string) => {
+    const apply = (l0: Change[], msg?: string, who?: { by?: string; why?: string; say?: string; /** say est déjà une phrase complète */ full?: boolean }) => {
+      const l = l0.map(ch => ch.c === 'tasks' && !('part' in ch) ? { ...ch, item: unlockPart(ch.item) } : ch) as Change[]
       const no = refused(l.flatMap(ch => { const old = 'part' in ch ? (data[ch.c] as { id: string }[]).find(x => x.id === ch.id) : undefined, x = 'part' in ch ? { ...old, ...ch.part } : ch.item; return [...(old ? [{ c: ch.c, x: old }] : []), { c: ch.c, x }] as never[] })); if (no) return toast(no, true)
       const owner = (pid?: string) => got.get(pid ?? '')?.ownerId ?? ''
       if (l.some(ch => { if (!('part' in ch) || ch.c === 'projects' || !('projectId' in ch.part)) return false; const old = (data[ch.c] as { id: string; projectId?: string }[]).find(x => x.id === ch.id); return !!old && owner(old.projectId) !== owner((ch.part as { projectId?: string }).projectId) })) return toast('Une fiche reste chez le propriétaire du dossier. Recrée-la dans l’autre dossier.', true)
@@ -177,16 +180,17 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
       for (const ch of l) if (ch.c === 'tasks' && 'part' in ch && 'projectId' in ch.part) for (const m of data.comments) if (m.on === ch.id && m.projectId !== ch.part.projectId) all.push({ c: 'comments', id: m.id, part: { projectId: ch.part.projectId } })
       const lot = l.length > 1 && l.every(x => x.c === l[0].c)
       for (const ch of all) {
-        const c = ch.c, id = 'part' in ch ? ch.id : ch.item.id, old = (data[c] as { id: string }[]).find(x => x.id === id) as Record<string, unknown> & { id: string } | undefined
+        const c = ch.c, id = 'part' in ch ? ch.id : ch.item.id, old0 = (data[c] as { id: string }[]).find(x => x.id === id), old = (c === 'tasks' && old0 ? unlockPart(old0 as never) : old0) as Record<string, unknown> & { id: string } | undefined
         if ('part' in ch) { store.patch(c, id, ch.part as never).catch(fail); if (!old) { plain = false; continue } first ??= { c, x: { ...old, ...ch.part } }; back.push(() => store.patch(c, id, Object.fromEntries(Object.keys(ch.part).map(k => [k, old[k]])) as never)) }
         else { store.save(c, ch.item as never).catch(fail); first ??= { c, x: ch.item }; if ((ch.item as { path?: string }).path) plain = false; back.push(() => old ? store.save(c, old as never) : store.remove([[c, id]])) }
       }
-      if (!say) return
-      const pid = first && pidOf(first.c, first.x), text = (word: string) => first!.c === 'projects' || lot ? word : `${word} : ${nameOf(first!.x)}`
+      const label = who?.full ? who.say : msg ?? who?.say; if (!label) return
+      const pid = first && pidOf(first.c, first.x), text = (word: string) => first!.c === 'projects' || lot || who?.full ? word : `${word} : ${nameOf(first!.x)}`
       const made = l.length === 1 && !('part' in l[0]) ? l[0] : undefined, spot = made ? whereIs(made.c, made.item as { id: string }, route) : ''
-      toast(say, false, plain ? () => { Promise.all(back.map(f => f())).catch(fail); if (pid) write(pid, text(`Annulé, ${msg![0].toLowerCase()}${msg!.slice(1)}`)); toast('Annulé') } : undefined, spot && !document.querySelector('dialog[open] dialog[open]') ? () => goTo(spot) : undefined)
-      if (!pid) return
-      write(pid, text(msg!))
+      if (say) toast(say, false, plain ? () => { Promise.all(back.map(f => f())).catch(fail); if (pid) write(pid, text(`Annulé, ${msg![0].toLowerCase()}${msg!.slice(1)}`)); toast('Annulé') } : undefined, spot && !document.querySelector('dialog[open] dialog[open]') ? () => goTo(spot) : undefined)
+      // Sans projet, on garde quand même la trace de ce qu'un agent ou une règle a fait
+      if (!pid) { if (who?.by) write('', text(label), who); return }
+      write(pid, text(label), who)
       const old = data.journal.filter(j => j.projectId === pid).sort((a, b) => b.at.localeCompare(a.at)).slice(KEEP)
       if (old.length) store.remove(old.map(j => ['journal', j.id])).catch(fail)
     }

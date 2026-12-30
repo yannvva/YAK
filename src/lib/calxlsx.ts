@@ -19,3 +19,15 @@ export function fillXlsx(model: Uint8Array, projects: string[], rows?: Cell[][])
   z[S2] = strToU8(strFromU8(z[S2]).replace(/<\/f><v>[^<]*<\/v>/g, '</f>').replace(/<\/f><v\/>/g, '</f>').replace(/\$2004/g, `$${end}`))
   return zipSync(z, { level: 6 }) as Uint8Array<ArrayBuffer>
 }
+
+/** Fichier des contacts : couleurs, menus et colonne « Contrôle » gardés, lignes et projets remplacés */
+export function fillContacts(model: Uint8Array, projects: string[], rows?: Cell[][]): Uint8Array<ArrayBuffer> {
+  const z = unzipSync(model), S1 = 'xl/worksheets/sheet1.xml', S3 = 'xl/worksheets/sheet3.xml', W = 'xl/workbook.xml', C = 'ABCDEFGHIJKLMNOPQ'
+  if (rows) {
+    let x = strFromU8(z[S1]); const m = x.match(/<row r="7"[\s\S]*?<\/row>/)![0], st = [...C].map(c => m.match(new RegExp(`<c r="${c}7" s="(\\d+)"`))![1]), f = m.match(/<c r="Q7"[^>]*><f>([\s\S]*?)<\/f>/)![1], last = Math.max(604, rows.length + 104)
+    const body = Array.from({ length: last - 4 }, (_, i) => { const n = i + 5; return `<row r="${n}">${st.map((s, k) => k === 16 ? `<c r="Q${n}" s="${s}"><f>${f.replace(/([A-Q])7(?!\d)/g, `$1${n}`).replaceAll('$604', '$' + last)}</f></c>` : cell(C[k] + n, s, rows[i]?.[k])).join('')}</row>` }).join('')
+    const from = x.indexOf('<row r="5"'), to = x.indexOf('</sheetData>'); x = x.slice(0, from) + body + x.slice(to).replace(/([A-Q])604/g, `$1${last}`).replaceAll('$604', '$' + last); z[S1] = strToU8(x.replace(/(<dimension ref="A1:Q)\d+/, `$1${last}`)); z[W] = strToU8(strFromU8(z[W]).replaceAll('$Q$604', `$Q$${last}`))
+  }
+  z[S3] = strToU8(strFromU8(z[S3]).replace(/<c r="C(\d+)" s="(\d+)"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, (all, n, s) => +n < 2 ? all : cell('C' + n, s, projects[+n - 2])))
+  return zipSync(z, { level: 6 }) as Uint8Array<ArrayBuffer>
+}

@@ -1,9 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { ShoppingBag, ExternalLink, Lock, RefreshCw } from 'lucide-react'
+import { ShoppingBag, Lock, RefreshCw } from 'lucide-react'
 import { useApp } from '../ctx'
 import { Card } from '../parts'
 import { Confirm, day, Empty, Modal, ProjectSelect, Segment } from '../ui'
 import { UnlockModal } from './Unlock'
+import { KeyDoor } from './KeyDoor'
 import { seal, unseal } from '../lib/vault'
 import { cash, isReadKey, readSales, REASON } from '../lib/stripe'
 import { ago, today } from '../lib/logic'
@@ -23,7 +24,7 @@ export function StripeKeyForm({ project: p0, start = '', onDone, onCancel }: { p
     const id = keyId(p); setBusy(true)
     try { const sales = await readSales(k); save('secrets', { id, type: 'api', projectId: p.id, label: `Stripe ${p.name}`, ...await seal(vault, id, { password: k }), createdAt: new Date().toISOString() }, `Stripe relié à ${p.name}`); await store.save('sync', { id: 'st-' + p.id, projectId: p.id, at: new Date().toISOString(), sales }); toast(`Stripe relié à ${p.name}`); onDone(p) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
-  return <><form onSubmit={submit} noValidate><ol className="steps"><li><a className="link" href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener noreferrer">Ouvre les clés API de Stripe <ExternalLink size={15} aria-hidden /></a>, puis « Créer une clé secrète » avec des <b>droits personnalisés</b>. Jamais l’accès complet.</li><li>Mets « Lecture » sur <b>Charges</b>, <b>Checkout Sessions</b>, <b>Invoices</b>, <b>Balance</b>, <b>Balance transactions</b>, <b>Disputes</b> et <b>Subscriptions</b>. Laisse tout le reste sur « Aucun ».</li><li>Colle ici la clé, qui commence par rk_.</li></ol>
+  return <><form onSubmit={submit} noValidate><KeyDoor host="stripe.com" name="Stripe" page="https://dashboard.stripe.com/apikeys/create" match={/^rk_(live|test)_\w{8,}$/} onKey={k => { setV(k); setErr('') }} /><ol className="steps"><li>Nomme la clé YAK, avec des <b>droits personnalisés</b>. Jamais l’accès complet.</li><li>Mets « Lecture » sur <b>Charges</b>, <b>Checkout Sessions</b>, <b>Invoices</b>, <b>Balance</b>, <b>Balance transactions</b>, <b>Disputes</b> et <b>Subscriptions</b>. Laisse tout le reste sur « Aucun ».</li><li>Copie la clé et reviens : YAK la reprend. Elle commence par rk_.</li></ol>
     {!p0 && <div className="field"><label htmlFor={uid + 'p'}>Projet</label><ProjectSelect id={uid + 'p'} value={pid} onChange={setPid} none="Choisir un projet" /></div>}
     <div className="field"><label htmlFor={uid}>Clé Stripe en lecture seule</label><input id={uid} type="password" className="pw" autoComplete="off" placeholder="rk_live_…" value={v} onChange={e => setV(e.target.value)} /><small>Chiffrée dans ton coffre. Elle ne part que vers Stripe.</small></div>{err && <p className="err" role="alert">{err}</p>}<footer><button type="button" className="btn ghost" onClick={onCancel}>Annuler</button><button className="btn" disabled={!v || busy}>{busy ? 'Vérification chez Stripe…' : 'Relier'}</button></footer></form>{ask && <UnlockModal onClose={() => setAsk(false)} />}</>
 }

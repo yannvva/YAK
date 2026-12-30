@@ -14,7 +14,7 @@ test('mémoire : bon type, doublons repérés, une négation ou un chiffre n’e
 })
 test('un agent n’écrit que ce qu’on lui permet', () => {
   assert.ok(mayWrite({}, 'delete') && mayWrite({ writes: ['agenda'] }, 'task') && !mayWrite({ writes: ['agenda'] }, 'money') && !mayWrite({ writes: [] }, 'note'))
-  assert.match(rules({ ...AGENTS0[0], writes: ['agenda'] }, []), /Actions permises : task, deadline, rdv/); assert.doesNotMatch(rules(AGENTS0[0], []), /Actions permises/); assert.equal(new Set(Object.values(WRITES).flatMap(x => x[1])).size, 17)
+  assert.match(rules({ ...AGENTS0[0], writes: ['agenda'] }, []), /Actions permises : task, deadline, rdv/); assert.doesNotMatch(rules(AGENTS0[0], []), /Actions permises/); assert.equal(new Set(Object.values(WRITES).flatMap(x => x[1])).size, 18)
 })
 test('services reliés : l’agent ne voit que la lecture, et sait la demander', () => {
   const T = (name: string, read: boolean) => ({ name, title: '', about: 'Fait\nquelque chose', read, args: [{ k: 'site', need: true, type: 'string', about: '' }] }), sync = [{ id: 'mcp-netlify', projectId: '', at: 'x', mcp: { key: 'netlify', name: 'Netlify', url: 'https://x.fr', tools: [T('list-sites', true), T('delete-site', false)] } }]

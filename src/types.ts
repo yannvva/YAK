@@ -8,7 +8,7 @@ export type Step = { t: string; ok: boolean }
 export type Link = { label: string; url: string }
 
 export type Kind = 'boutique' | 'amazon' | 'app' | 'site' | 'btp' | 'autre'
-export type Page = 'apercu' | 'reseaux' | 'bugs' | 'importer' | 'assistant' | 'taches' | 'calendrier' | 'chantiers' | 'produits' | 'amazon' | 'feuille' | 'ventes' | 'code' | 'infra' | 'argent' | 'fichiers' | 'site' | 'societe' | 'contacts' | 'acces' | 'notes' | 'journal' | 'devis' | 'materiel'
+export type Page = 'apercu' | 'base' | 'reseaux' | 'bugs' | 'importer' | 'assistant' | 'taches' | 'calendrier' | 'chantiers' | 'produits' | 'amazon' | 'feuille' | 'ventes' | 'code' | 'infra' | 'argent' | 'fichiers' | 'site' | 'societe' | 'contacts' | 'acces' | 'notes' | 'journal' | 'devis' | 'materiel'
 /** Page à contrôler, avec un texte qui doit y être */
 type Watch = { url: string; text?: string }
 export type Project = {
@@ -19,19 +19,29 @@ export type Project = {
   /** dépôt GitHub, sous la forme proprietaire/nom */ repo?: string; /** page d'administration */ admin?: string
   /** référence Supabase et clé publique ; les clés secrètes vont dans le coffre */ supabase?: string; supabaseKey?: string
   /** dossier Google Drive ; dossier du code sur l'ordinateur */ drive?: string; local?: string
-  kind?: Kind; pages?: Page[]; /** objectif de revenus mensuel, en centimes */ goal?: number; stack?: string; audit?: string[]
+  kind?: Kind; pages?: Page[]; /** objectif de revenus mensuel, en centimes */ goal?: number; /** coût d'une heure de travail, en centimes */ hour?: number; /** recherches Google suivies */ words?: string[]; stack?: string; audit?: string[]
   id: string; name: string; status: Status; color: string; url?: string; description?: string
   company?: string; siret?: string; host?: string; registrar?: string; account?: string
   links?: Link[]; notes?: string; createdAt: string
 }
-export type Task = { id: string; title: string; projectId?: string; due?: string; doing?: boolean; high?: boolean; note?: string; /** personne chargée de la tâche */ who?: string; whoId?: string; /** en attente de quelqu'un ou de quelque chose ; vide si non précisé */ wait?: string; /** proposition d'agent à l'origine de la tâche */ from?: string; steps?: Step[]; repeat?: TaskRepeat; /** première date, garde le jour d'origine */ anchor?: string; done: boolean; doneAt?: string; createdAt: string }
+export type Task = { id: string; title: string; projectId?: string; due?: string; doing?: boolean; high?: boolean; note?: string; /** personne chargée de la tâche */ who?: string; whoId?: string; /** en attente de quelqu'un ou de quelque chose ; vide si non précisé */ wait?: string; /** proposition d'agent à l'origine de la tâche */ from?: string; steps?: Step[]; repeat?: TaskRepeat; /** première date, garde le jour d'origine */ anchor?: string; done: boolean; doneAt?: string; /** attend la fin de ces tâches */ needs?: string[]; /** calculé à la lecture : une tâche attendue n'est pas finie */ locked?: boolean; /** temps passé, [jour, minutes] */ time?: [string, number][]; /** chantier concerné */ site?: string; /** procédure lancée : numéro et nom */ run?: string; runName?: string; createdAt: string }
 type Deadline = { id: string; title: string; projectId?: string; date: string; category: string; repeat: Repeat; /** coût habituel en centimes */ amount?: number; /** première date, garde le jour d'origine */ anchor?: string; done: boolean; createdAt: string }
 /** amount est en centimes, toujours positif */
-export type Money = { id: string; label: string; projectId?: string; kind: 'income' | 'expense'; amount: number; date: string; repeat: Repeat; end?: string; /** premier jour de l'abonnement, qui garde le 31 */ anchor?: string; /** date de la facture, gardée après le paiement */ issued?: string; /** facture pas encore payée : hors des totaux */ open?: boolean; /** à payer avant le */ due?: string; /** client ou fournisseur */ who?: string; /** numéro de facture */ ref?: string; /** TVA comprise dans le montant, en % */ vat?: number; /** chantier facturé */ site?: string; /** dernière relance */ chased?: string; /** poste de dépense ou de revenu */ cat?: string; /** lien du justificatif */ doc?: string; createdAt: string }
+export type Money = { id: string; label: string; projectId?: string; kind: 'income' | 'expense'; amount: number; date: string; repeat: Repeat; end?: string; /** premier jour de l'abonnement, qui garde le 31 */ anchor?: string; /** date de la facture, gardée après le paiement */ issued?: string; /** facture pas encore payée : hors des totaux */ open?: boolean; /** à payer avant le */ due?: string; /** client ou fournisseur */ who?: string; /** numéro de facture */ ref?: string; /** TVA comprise dans le montant, en % */ vat?: number; /** chantier facturé */ site?: string; /** dernière relance */ chased?: string; /** poste de dépense ou de revenu */ cat?: string; /** lien du justificatif */ doc?: string; /** lignes de relevé bancaire rapprochées */ bank?: string[]; createdAt: string }
 export type Doc = { id: string; title: string; projectId?: string; category: string; url: string; /** à renouveler avant le */ expires?: string; path?: string; createdAt: string }
-export type Contact = { star?: boolean; id: string; name: string; projectId?: string; role?: string; email?: string; phone?: string; org?: string; address?: string; siren?: string; note?: string; createdAt: string }
+export type Contact = { /** fonction dans l'entreprise, second numéro, TVA, site */ job?: string; phone2?: string; tva?: string; web?: string; star?: boolean; id: string; name: string; projectId?: string; role?: string; email?: string; phone?: string; org?: string; address?: string; siren?: string; note?: string; createdAt: string }
 export type Mailbox = { id: string; address: string; projectId?: string; usage?: string; webmail?: string; createdAt: string }
-export type ItemType = 'bug' | 'offre' | 'achat' | 'chantier' | 'produit' | 'fonction' | 'env' | 'base' | 'service' | 'commande' | 'reseau' | 'post' | 'rdv' | 'piece' | 'materiel' | 'flux' | 'evenement'
+export type ItemType = 'bug' | 'offre' | 'achat' | 'chantier' | 'produit' | 'fonction' | 'env' | 'base' | 'service' | 'commande' | 'reseau' | 'post' | 'rdv' | 'piece' | 'materiel' | 'flux' | 'evenement' | 'regle' | 'avis' | 'procedure' | 'objectif' | 'revue' | 'retour'
+/** Écriture préparée, pas encore faite */
+export type Ch = { c: Coll; item: any } | { c: Coll; id: string; part: any }
+export type WhenKey = 'devis' | 'retard' | 'panne' | 'stock' | 'litige' | 'chantier' | 'tache' | 'echeance' | 'objectif' | 'ventes' | 'silence' | 'expire' | 'grave' | 'tests' | 'reassort' | 'plainte' | 'chute' | 'muet' | 'papier' | 'base'
+export type ThenKey = 'chantier' | 'acompte' | 'procedure' | 'tache' | 'relance' | 'bug' | 'prevenir'
+/** Règle « quand… alors… » */
+export type Rule = { when: WhenKey; days?: number; then: { do: ThenKey; /** procédure à lancer */ proc?: string; /** titre de la tâche */ title?: string; /** acompte, en % */ share?: number }[]; /** demander avant, ou faire seul */ mode: 'valider' | 'seul'; /** active depuis */ since: string; /** déjà vrais à l'activation : laissés de côté */ seen?: string[] }
+/** Étape d'une procédure : jour compté depuis le début, ou avant la fin s'il est négatif */
+export type ProcStep = { t: string; j: number; note?: string; /** attend l'étape numéro n, à partir de 0 */ after?: number[] }
+export type Metric = 'revenus' | 'resultat' | 'abonnes' | 'taches' | 'libre'
+export type Goal = { metric: Metric; target: number; base: number; unit?: string; /** relevés à la main */ log?: [string, number][] }
 /** Ligne d'un devis ou d'une facture : prix unitaire hors taxe en centimes, TVA en % */
 export type PieceLine = { t: string; q: number; u: string; p: number; v: number }
 /** Fiche métier : un chantier, un produit ou une fonction à développer */
@@ -42,10 +52,14 @@ export type Item = {
   /** bug : gravité, origine */ level?: 'haut' | 'moyen' | 'bas'; from?: string; doneAt?: string
   /** Amazon : identifiant, référence, frais d'expédition FBA, commission en %, préparation et envoi, TVA en % */ asin?: string; sku?: string; /** marque et place de marché */ brand?: string; market?: string; fee?: number; rate?: number; ship?: number; vat?: number; /** en route vers Amazon, ventes 30 jours, délai fournisseur, offre en vedette en %, rang */ way?: number; sold?: number; lead?: number; box?: number; rank?: number; qty?: number
   url?: string; branch?: string; engine?: string; env?: string; category?: string; body?: string; /** dernière sauvegarde et délai en jours */ backup?: string; every?: number
-  /** réseau social : réseau, nom public, abonnés, dernier relevé, dernière publication, essentiel, double sécurité ; every = rythme en jours */ net?: string; handle?: string; fans?: number; fansWas?: number; last?: string; core?: boolean; two?: boolean; /** publication : réseaux visés, pages lues */ nets?: string[]; srcs?: { url: string; title: string }[]
+  /** réseau social : réseau, nom public, abonnés, dernier relevé, dernière publication, essentiel, double sécurité ; every = rythme en jours */ net?: string; handle?: string; fans?: number; fansWas?: number; /** relevés d'abonnés, un par jour */ log?: [string, number][]; last?: string; core?: boolean; two?: boolean; /** devis reçu d'un fournisseur */ got?: boolean; /** publication : réseaux visés, pages lues */ nets?: string[]; srcs?: { url: string; title: string }[]
   /** automatisation : réglage, passages et dernier relevé */ flow?: Flow; runs?: Run[]; snap?: Record<string, string>; /** événement récolté : image, source, automatisation */ img?: string; src?: string; city?: string; flowId?: string
   /** rendez-vous : heure et durée en minutes */ at?: string; dur?: number
   /** devis, facture, avoir */ pk?: 'devis' | 'facture' | 'avoir'; ref?: string; address?: string; siren?: string; lines?: PieceLine[]; regime?: 'franchise' | 'auto'; op?: string; site?: string; /** devis ou facture d'origine */ quote?: string
+  /** types de projets concernés ; absent : tous */ kinds?: Kind[]
+  /** règle, procédure, objectif */ rule?: Rule; proc?: ProcStep[]; goal?: Goal
+  /** proposition : lignes à faire, relance à écrire, action d'agent, auteur, raison, règle ou agent d'origine, date de la décision */ todo?: { t: string; ch: Ch[]; off?: boolean }[]; bill?: string; act?: Act; by?: string; why?: string; ruleId?: string; agentId?: string; decidedAt?: string
+  /** revue de la semaine : les tâches choisies */ picks?: string[]; /** retour d'un client : note sur 5, réponse donnée */ stars?: number; reply?: string
 }
 export type FlowKind = 'evenements' | 'prix' | 'page' | 'agent' | 'video'
 /** Modèle de vidéo : tout ce que l'on peut personnaliser */
@@ -55,19 +69,21 @@ type StepState = 'attente' | 'cours' | 'ok' | 'alerte' | 'erreur' | 'passe'
 export type FlowStep = { key: string; name: string; state: StepState; note?: string; ms?: number; lines?: { t: string; s: StepState; n?: string }[] }
 export type Run = { id: string; at: string; ms?: number; state: 'cours' | 'ok' | 'alerte' | 'erreur' | 'arret'; by: 'main' | 'horaire'; sum?: string; steps: FlowStep[] }
 export type Note = { id: string; projectId?: string; title: string; body: string; updatedAt: string; createdAt: string }
-type Log = { id: string; projectId: string; text: string; at: string }
+type Log = { id: string; projectId: string; text: string; at: string; /** agent ou règle ; absent : toi */ by?: string; why?: string }
 export type Company = { id: string; name: string; legal?: string; siren?: string; siret?: string; tva?: string; rcs?: string; capital?: string; address?: string; manager?: string; naf?: string; created?: string; closed?: boolean; /** RIB ou moyen de paiement imprimé sur les factures */ pay?: string; kbisDate?: string; kbisUrl?: string; statutsUrl?: string; note?: string; createdAt: string }
 export type MailLine = { uid: number; from: string; mail?: string; subject: string; at: string; seen: boolean; files?: boolean; /** envoi en nombre, déjà répondu, suivi dans la messagerie */ bulk?: boolean; answered?: boolean; star?: boolean; /** page de désinscription */ unsub?: string }
 export type MailBody = { text: string; html?: string; from?: string; to?: string; reply?: string; id?: string; refs?: string; files: { name: string; size: number; type?: string }[] }
 export type Folder = { path: string; name: string; use?: string; unread?: number }
-export type MailCall = { op: 'list' | 'body' | 'file' | 'flag' | 'move' | 'folders' | 'send' | 'test' | 'thread'; /** personne dont on veut tous les échanges */ who?: string; host: string; port: number; user: string; pass: string; folder?: string; uid?: number; index?: number; query?: string; before?: number; seen?: boolean; to?: 'archive' | 'trash' | 'junk'; smtp?: string; smtpPort?: number; mail?: { from: string; to: string; cc?: string; subject: string; text: string; reply?: string; refs?: string } }
+/** Pièce jointe d'un message envoyé */
+export type MailFile = { name: string; size: number; /** contenu en base64 */ data: string }
+export type MailCall = { op: 'list' | 'body' | 'file' | 'flag' | 'move' | 'folders' | 'send' | 'test' | 'thread'; smtpUser?: string; smtpPass?: string; /** personne dont on veut tous les échanges */ who?: string; host: string; port: number; user: string; pass: string; /** accès donné par Google ou Microsoft, à la place du mot de passe */ access?: string; folder?: string; uid?: number; index?: number; query?: string; before?: number; seen?: boolean; to?: 'archive' | 'trash' | 'junk'; smtp?: string; smtpPort?: number; mail?: { /** nom affiché chez le destinataire */ name?: string; from: string; to: string; cc?: string; subject: string; text: string; reply?: string; refs?: string; files?: { name: string; data: string }[] } }
 export type Exchange = { at: string; mine: boolean; subject: string; text: string }
 export type MailAnswer = { thread?: Exchange[]; list?: MailLine[]; unread?: number; more?: boolean; body?: MailBody; folders?: Folder[]; file?: { name: string; type: string; data: string }; ok?: boolean; note?: string }
 /** Suivi d'un échange par mail, ou règle de tri pour un expéditeur */
 export type Follow = { id: string; kind: 'suivi' | 'regle'; mail?: string; from?: string; subject?: string; projectId?: string; box?: string; uid?: number; folder?: string; msg?: string; state?: 'repondre' | 'attente' | 'fait'; due?: string; note?: string; rank?: 'top' | 'read' | 'low'; createdAt: string }
 export type SecretType = 'login' | 'api' | 'ssh' | 'bdd' | 'supabase' | 'social' | 'mail' | 'env'
 /** Le nom, le type, l'environnement, la date d'expiration et le projet sont lisibles ; tout le reste est chiffré dans ct */
-export type Secret = { id: string; label: string; type?: SecretType; env?: string; expires?: string; /** compte public : réseau et pseudo, ou adresse de la boîte */ net?: string; handle?: string; /** signature ajoutée aux mails envoyés */ sign?: string; projectId?: string; iv: string; ct: string; createdAt: string }
+export type Secret = { id: string; label: string; type?: SecretType; env?: string; expires?: string; /** compte public : réseau et pseudo, ou adresse de la boîte */ net?: string; handle?: string; /** signature ajoutée aux mails envoyés */ sign?: string; /** ce que YAK doit savoir pour répondre depuis cette boîte */ brief?: string; projectId?: string; iv: string; ct: string; createdAt: string }
 /** id = 'vault' : clé du coffre, elle-même chiffrée par le mot de passe maître */
 export type Meta = { /** change quand la clé du coffre change */ kid?: string; id: string; salt: string; iter: number; iv: string; ct: string }
 export type Commit = { sha: string; msg: string; by: string; at: string; url: string }
@@ -80,11 +96,14 @@ export type RepoState = {
 }
 export type Scores = { url: string; performance: number; accessibility: number; practices: number; seo: number }
 export type Sales = { currency: string; live: boolean; partial: boolean; others: boolean; today: number; d30: number; n30: number; /** moyenne des paiements non remboursés en entier */ basket?: number; prev30: number; days: number[]; from: string; months: Record<string, number>; refunds30: number; failed30: number; recent: { id: string; amount: number; refunded: number; currency: string; status: string; at: string; what: string }[]; disputes: { id: string; amount: number; currency: string; reason: string; due: string | null }[]; available: number | null; pending: number | null; subs: number | null; moreSubs: boolean }
+export type WordSum = { clicks: number; was: number; up: { k: string; clicks: number; was: number; why: string }[]; down: { k: string; clicks: number; was: number; why: string }[]; idea?: { k: string; gain: number; kind: 'article' | 'ameliorer' } }
 export type Hub = { host?: { service: string; name: string; admin: string; state: string; at?: string; repo?: string }; stats?: { users: number; views: number; before: number; url: string }; search?: { clicks: number; shown: number; top: { q: string; clicks: number }[] } }
 /** Dernière lecture d'un service relié ; id = gh-, ps-, sb-, st- ou ml- suivi du projet */
 /** Outil d'un service relié ; read : il ne fait que lire */
 export type McpTool = { name: string; title: string; about: string; read: boolean; args: { k: string; need: boolean; type: string; about: string }[] }
-export type Sync = { /** service relié avec un compte ; off : caché aux agents */ mcp?: { key: string; name: string; url: string; tools: McpTool[]; off?: boolean }; /** compte d'une IA : solde ou total consommé, avec les relevés [date, valeur] */ wallet?: { currency: string; left?: number; used?: number; log: [string, number][]; error?: string }; id: string; projectId: string; at: string; /** échec de la dernière tentative ; at reste celle du dernier succès */ error?: string; github?: RepoState; scores?: Scores; sales?: Sales; mail?: { unread: number; /** importants et non lus */ top?: number }; /** contenu diffusé sur le site du projet */ shared?: string; hub?: Hub; supabase?: { ref: string; ok: boolean; ms: number; version: string; error?: string } }
+/** Base de données d'un projet : tables et nombres de lignes, sans leur contenu */
+export type Base = { kind: 'supabase' | 'firebase' | 'cle'; /** projet Supabase ou Firebase, ou identifiant de la clé */ ref: string; name: string; /** où tourne le fichier de liaison */ tech?: 'supabase' | 'firebase' | 'node' | 'php'; tables: { n: string; r: number; /** estimation */ about?: boolean; /** sans règle d'accès */ open?: boolean }[]; total: number; /** comptes utilisateurs */ users?: number; /** relevés [date, lignes] */ log: [string, number][] }
+export type Sync = { base?: Base; /** service relié avec un compte ; off : caché aux agents */ mcp?: { key: string; name: string; url: string; tools: McpTool[]; off?: boolean }; /** compte d'une IA : solde ou total consommé, avec les relevés [date, valeur] */ wallet?: { currency: string; left?: number; used?: number; log: [string, number][]; error?: string }; id: string; projectId: string; at: string; /** échec de la dernière tentative ; at reste celle du dernier succès */ error?: string; github?: RepoState; scores?: Scores; sales?: Sales; mail?: { unread: number; /** importants et non lus */ top?: number }; /** contenu diffusé sur le site du projet */ shared?: string; /** solde du compte bancaire, en centimes */ bank?: { amount: number; date: string }; hub?: Hub; /** recherches Google : ce qui monte, ce qui baisse */ words?: WordSum; supabase?: { ref: string; ok: boolean; ms: number; version: string; error?: string } }
 /** Écrit uniquement par la fonction de surveillance ; id = id du projet */
 export type Check = { /** test complet fait par le lanceur */ real?: boolean; /** dernier contrôle du certificat et du domaine */ slowAt?: string; id: string; ok: boolean; url: string; status?: number; ms?: number; error?: string; checkedAt: string; /** test fait par ce navigateur, sans la fonction de surveillance */ local?: boolean; downSince?: string | null; sslExpires?: string | null; domainExpires?: string | null; /** derniers relevés, le plus récent à la fin */ hist?: Hist[]; /** un résumé par jour, sur 90 jours */ days?: Day[]; /** pannes, lenteurs et pages abîmées */ inc?: Incident[]; pages?: { url: string; ok: boolean; why?: string }[] }
 
@@ -95,12 +114,12 @@ export type Agent = { /** ce qu'il peut écrire ; absent = tout */ writes?: stri
 export type MemoryKind = 'regle' | 'fait' | 'preference' | 'decision'
 export type Memory = { id: string; text: string; kind: MemoryKind; projectId?: string; agentId?: string; /** toujours envoyé */ pin?: boolean; /** d'où vient l'information, et qui l'a écrite */ source?: string; by?: string; /** dernière correction */ updatedAt?: string; createdAt: string }
 export type Skill = { id: string; name: string; /** quand l'utiliser : sert à la choisir */ when: string; body: string; off?: boolean; createdAt: string }
-export type Act = { /** pour rdv et update : champs à écrire, « heure=14:30; lieu=Paris » */ set?: string; /** destinataire d'un mail, par son nom */ to?: string; /** message auquel ce mail répond */ mail?: MailLine & { box: string; folder: string }; type: 'task' | 'deadline' | 'note' | 'memory' | 'mail' | 'post' | 'rdv' | 'contact' | 'update' | 'money' | 'project' | 'product' | 'quote' | 'delete' | 'export' | 'company' | 'item'; /** fait tout seul, à annuler si besoin */ auto?: boolean; undone?: boolean; title: string; detail: string; project: string; date: string; done?: boolean }
-export type Turn = { role: 'user' | 'assistant'; content: string; at: string; acts?: Act[]; use?: { model: string; input: number; cached: number; output: number; cost: number | null }; /** titres des pièces lues */ parts?: string[]; /** IA qui a répondu, et pourquoi la principale ne l'a pas fait */ by?: string; relay?: string; /** extraits du dossier, avec leur page */ found?: { title: string; page: string }[] }
+export type Act = { /** pour rdv et update : champs à écrire, « heure=14:30; lieu=Paris » */ set?: string; /** destinataire d'un mail, par son nom */ to?: string; /** message auquel ce mail répond */ mail?: MailLine & { box: string; folder: string }; type: 'task' | 'deadline' | 'note' | 'memory' | 'mail' | 'post' | 'rdv' | 'contact' | 'update' | 'money' | 'project' | 'product' | 'quote' | 'delete' | 'export' | 'company' | 'item' | 'procedure'; /** refusée ; essai en échec */ refused?: boolean; failed?: boolean; /** fait tout seul, à annuler si besoin */ auto?: boolean; undone?: boolean; title: string; detail: string; project: string; date: string; done?: boolean }
+export type Turn = { role: 'user' | 'assistant'; content: string; at: string; acts?: Act[]; use?: { model: string; input: number; cached: number; output: number; cost: number | null }; /** titres des pièces lues */ parts?: string[]; /** montants retrouvés dans les données, et ceux sans origine */ check?: { ok: number; odd: string[] }; /** IA qui a répondu, et pourquoi la principale ne l'a pas fait */ by?: string; relay?: string; /** extraits du dossier, avec leur page */ found?: { title: string; page: string }[] }
 export type Chat = { id: string; agentId: string; title: string; turns: Turn[]; updatedAt: string; createdAt: string }
 /** id = mois-agent */
 type Usage = { id: string; month: string; agentId: string; calls: number; input: number; cached: number; output: number; cost: number }
-export type Draft = { from?: string; to?: string; cc?: string; subject?: string; text?: string; reply?: string; refs?: string; projectId?: string; /** suivi relancé par ce message */ follow?: string; /** facture relancée par ce message */ bill?: string }
+export type Draft = { from?: string; to?: string; cc?: string; subject?: string; text?: string; files?: MailFile[]; reply?: string; refs?: string; projectId?: string; /** suivi relancé par ce message */ follow?: string; /** facture relancée par ce message */ bill?: string }
 export type Attach = { title: string; text: string; ask?: string }
 /** Dépôt GitHub gardé dans la bibliothèque */
 export type Saved = { id: string; url: string; repo: string; path?: string; kind: 'skill' | 'projet' | 'outil'; title: string; desc?: string; stars?: number; lang?: string; pushedAt?: string; tags?: string[]; note?: string; state: 'atester' | 'utilise' | 'ecarte'; projectId?: string; skillId?: string; checkedAt?: string; createdAt: string }
@@ -146,7 +165,7 @@ export const REPEAT: Record<Repeat, string> = { none: 'Une seule fois', monthly:
 export const TASK_REPEAT: Record<TaskRepeat, string> = { none: 'Une seule fois', daily: 'Tous les jours', weekly: 'Toutes les semaines', monthly: 'Tous les mois' }
 export const COLORS = ['#6E4AE2', '#0B8A62', '#D92D63', '#0071E3', '#C4540A', '#5B7A10', '#0A7C92', '#A335B8']
 
-export const PAGES: Record<Page, string> = { apercu: 'Vue d’ensemble', assistant: 'Expert IA', taches: 'Tâches', calendrier: 'Calendrier', chantiers: 'Chantiers', produits: 'Produits', amazon: 'Amazon', feuille: 'Feuille de route', bugs: 'Bugs et journaux', ventes: 'Ventes', code: 'Code', infra: 'Technique', argent: 'Argent', fichiers: 'Fichiers', site: 'Site web', societe: 'Société', contacts: 'Contacts', acces: 'Accès et clés', notes: 'Notes', reseaux: 'Réseaux sociaux', importer: 'Importer', journal: 'Historique', devis: 'Devis et factures', materiel: 'Matériel' }
+export const PAGES: Record<Page, string> = { apercu: 'Vue d’ensemble', assistant: 'Expert IA', taches: 'Tâches', calendrier: 'Calendrier', chantiers: 'Chantiers', produits: 'Produits', amazon: 'Amazon', feuille: 'Feuille de route', bugs: 'Bugs et journaux', ventes: 'Ventes', code: 'Code', infra: 'Technique', base: 'Base de données', argent: 'Argent', fichiers: 'Fichiers', site: 'Site web', societe: 'Société', contacts: 'Contacts', acces: 'Accès et clés', notes: 'Notes', reseaux: 'Réseaux sociaux', importer: 'Importer', journal: 'Historique', devis: 'Devis et factures', materiel: 'Matériel' }
 const BASE: Page[] = ['taches', 'calendrier', 'argent', 'fichiers', 'site', 'societe', 'contacts', 'acces', 'notes']
 const WEB: Page[] = ['code', 'bugs', 'infra', ...BASE]
 export const KINDS: Record<Kind, { label: string; pages: Page[] }> = {
@@ -157,12 +176,12 @@ export const KINDS: Record<Kind, { label: string; pages: Page[] }> = {
   btp: { label: 'Entreprise du bâtiment', pages: ['chantiers', 'devis', 'materiel', ...BASE] },
   autre: { label: 'Autre', pages: ['devis', ...BASE] },
 }
-export const ALWAYS: Page[] = ['apercu', 'assistant', 'reseaux', 'importer', 'journal']
+export const ALWAYS: Page[] = ['apercu', 'assistant', 'base', 'reseaux', 'importer', 'journal']
 /** Les pages d'un dossier, rangées par usage */
-export const GROUPS: [string, Page[]][] = [['Vue d’ensemble', ['apercu']], ['Travail', ['taches', 'calendrier', 'chantiers', 'materiel', 'feuille', 'notes']], ['Fichiers', ['fichiers']], ['Ventes et argent', ['devis', 'amazon', 'produits', 'ventes', 'argent']], ['Contacts', ['contacts']], ['Site et code', ['site', 'code', 'bugs', 'infra']], ['Réseaux', ['reseaux']], ['Administratif', ['societe', 'acces', 'importer', 'journal']], ['Expert IA', ['assistant']]]
+export const GROUPS: [string, Page[]][] = [['Vue d’ensemble', ['apercu']], ['Travail', ['taches', 'calendrier', 'chantiers', 'materiel', 'feuille', 'notes']], ['Fichiers', ['fichiers']], ['Ventes et argent', ['devis', 'amazon', 'produits', 'ventes', 'argent']], ['Contacts', ['contacts']], ['Site et code', ['site', 'code', 'bugs', 'base', 'infra']], ['Réseaux', ['reseaux']], ['Administratif', ['societe', 'acces', 'importer', 'journal']], ['Expert IA', ['assistant']]]
 export const pagesOf = (p: Project): Page[] => {
   const on = p.pages ?? KINDS[p.kind ?? 'site'].pages
-  return ['apercu', 'assistant', ...(Object.keys(PAGES) as Page[]).filter(x => !ALWAYS.includes(x) && (on.includes(x) || x === 'bugs' && on.includes('code'))), 'reseaux', 'importer', 'journal']
+  return ['apercu', 'assistant', ...(Object.keys(PAGES) as Page[]).filter(x => !ALWAYS.includes(x) && (on.includes(x) || x === 'bugs' && on.includes('code'))), 'base', 'reseaux', 'importer', 'journal']
 }
 export const STATES: Record<ItemType, Record<string, string>> = {
   bug: { ouvert: 'Ouvert', encours: 'En cours', verif: 'À vérifier', corrige: 'Corrigé' },
@@ -172,11 +191,12 @@ export const STATES: Record<ItemType, Record<string, string>> = {
   fonction: { idee: 'Idée', prevu: 'Prévu', encours: 'En cours', livre: 'Livré' },
   env: { ligne: 'En service', travaux: 'En travaux', arret: 'Arrêté' }, base: { ligne: 'En service', test: 'Test', arret: 'Arrêtée' }, service: { ligne: 'Actif', essai: 'À l’essai', arret: 'Arrêté' }, commande: { ok: 'Prête' },
   reseau: { actif: 'Actif', creer: 'À créer', pause: 'En pause' }, post: { idee: 'Idée', prepa: 'En préparation', pret: 'Prête', publie: 'Publiée' },
+  regle: { actif: 'Active', pause: 'En pause' }, avis: { attente: 'À valider', accepte: 'Accepté', refuse: 'Refusé', fait: 'Fait seul' }, procedure: { actif: 'Prête' }, objectif: { actif: 'En cours', atteint: 'Atteint', arret: 'Arrêté' }, revue: { faite: 'Faite' }, retour: { ouvert: 'À traiter', repondu: 'Répondu', clos: 'Classé' },
   flux: { actif: 'Active', pause: 'En pause' }, evenement: { nouveau: 'Nouveau', garde: 'Gardé', ignore: 'Écarté', annule: 'Annulé' },
   rdv: { prevu: 'Prévu', fait: 'Passé', annule: 'Annulé' }, piece: { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé' }, materiel: { service: 'En service', sorti: 'Prêté ou sorti', panne: 'En panne', arret: 'Vendu ou jeté' },
 }
 export const ENVS: Record<string, string> = { prod: 'Production', preprod: 'Préproduction', dev: 'Développement' }
-export const ITEM_PAGE: Record<ItemType, Page> = { bug: 'bugs', offre: 'amazon', achat: 'amazon', chantier: 'chantiers', produit: 'produits', fonction: 'feuille', env: 'infra', base: 'infra', service: 'infra', commande: 'code', reseau: 'reseaux', post: 'reseaux', rdv: 'calendrier', piece: 'devis', materiel: 'materiel', flux: 'calendrier', evenement: 'calendrier' }
+export const ITEM_PAGE: Record<ItemType, Page> = { bug: 'bugs', offre: 'amazon', achat: 'amazon', chantier: 'chantiers', produit: 'produits', fonction: 'feuille', env: 'infra', base: 'infra', service: 'infra', commande: 'code', reseau: 'reseaux', post: 'reseaux', rdv: 'calendrier', piece: 'devis', materiel: 'materiel', flux: 'calendrier', evenement: 'calendrier', regle: 'apercu', avis: 'apercu', procedure: 'taches', objectif: 'apercu', revue: 'apercu', retour: 'contacts' }
 
 /** Points à contrôler sur un site. Aide-mémoire, pas un avis juridique. */
 const AUDIT: { group: string; kinds?: Kind[]; items: [string, string][] }[] = [

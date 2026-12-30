@@ -23,7 +23,7 @@ function Root() {
   return <AppProvider store={demo!} demo><App onReset={demo!.reset} /></AppProvider>
 }
 if (readTheme() !== 'auto') applyTheme(readTheme())
-if (readPalette() !== 'orange') applyPalette(readPalette()); applyFond(readFond())
+applyPalette(readPalette()); applyFond(readFond())
 const demo = __DEMO__ ? demoStore() : null
 if (!__DEMO__ && import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 // En local, le lanceur est déjà lancé avec YAK : il se relie sans code à copier

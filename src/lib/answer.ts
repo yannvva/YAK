@@ -1,4 +1,5 @@
 import { agenda, command } from './change.ts'
+import { holiday } from './enchaine.ts'
 import type { Act, Data, Project } from '../types.ts'
 import { NETS, STATES } from '../types.ts'
 import { addDays, addMonths, ago, daysBetween, events, hostOf, monthlyCost, monthRange, occurrences, parse, totals } from './logic.ts'
@@ -18,7 +19,7 @@ import { wise } from './wise.ts'
  * Quand une IA est reliée, elle reçoit ces mêmes calculs : elle rédige, elle ne compte pas.
  */
 export type Reply = { text: string; acts: Act[]; links: { title: string; page: string }[]; topic: Topic; /** page à ouvrir tout de suite */ open?: string }
-export type Topic = 'ajout' | 'du' | 'payer' | 'relance' | 'plan' | 'attention' | 'argent' | 'ventes' | 'amazon' | 'stock' | 'site' | 'code' | 'bugs' | 'taches' | 'dates' | 'contact' | 'acces' | 'reseaux' | 'societe' | 'manque' | 'nouveau' | 'chantier' | 'mails' | 'point' | 'aide' | 'docs' | 'abos'
+export type Topic = 'ajout' | 'du' | 'payer' | 'relance' | 'plan' | 'attention' | 'argent' | 'ventes' | 'amazon' | 'stock' | 'site' | 'code' | 'bugs' | 'taches' | 'dates' | 'contact' | 'acces' | 'reseaux' | 'societe' | 'manque' | 'nouveau' | 'chantier' | 'mails' | 'point' | 'aide' | 'docs' | 'abos' | 'base'
 
 const eur = (c: number) => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: c % 100 ? 2 : 0 })
 const day = (s: string, now: string) => { const n = daysBetween(now, s); return n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : n === -1 ? 'hier' : parse(s.slice(0, 10)).toLocaleDateString('fr-FR', { weekday: n > 0 && n < 7 ? 'long' : undefined, day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ') }
@@ -48,6 +49,7 @@ const CUES: [Topic, number, string][] = [
   ['amazon', 5, 'amazon|fba|asin|reassort*|recommander|recommande|marge*|gain net|boite d achat|offre en vedette'], ['stock', 5, 'stock*|rupture*|reste-t-il|reste t il|en reste'],
   ['site', 5, 'en ligne|en panne|hors ligne|certificat*|https|disponib*|site marche|site fonctionne|sites marchent|sites fonctionnent|temps de reponse|lent|repond*|nom de domaine|domaine*'], ['site', 2, 'site*|marche|fonctionne'],
   ['code', 5, 'push|commit*|github|deploi*|depot*|branche|tests|pull request'], ['bugs', 6, 'bug*|erreur*|plante*|bloquant*'],
+  ['base', 8, 'base de donnees|bases de donnees|bdd|dans la base|dans ma base|dans mes bases|table*|inscrits|comptes clients|supabase|firebase'],
   ['taches', 5, 'tache*|a faire|todo|en retard|en attente|j attends'], ['dates', 5, 'echeance*|quand|date limite|calendrier|expire*|renouvel*|rendez-vous|rdv|agenda|prochaine date|kbis'],
   ['contact', 6, 'numero de|telephone|adresse mail de|mail de|coordonnees|contacter|fournisseur*|contacts'], ['acces', 7, 'mot de passe|mots de passe|mdp|identifiant*|cle api|cles api|login|se connecter|connexion|acces|coffre'],
   ['reseaux', 5, 'instagram|tiktok|facebook|youtube|pinterest|linkedin|snapchat|threads|reseaux|reseau|abonnes|publier|publication*|post'],
@@ -61,7 +63,7 @@ const WORDS = [...new Set(CUE.flatMap(x => x.c.split(' ')).filter(x => x.length 
 /** Un mot mal tapé reprend l'orthographe du mot connu le plus proche : « semmaine » devient « semaine » */
 const mend = (s: string) => ` ${s.trim().split(' ').map(x => x.length < 5 || KEEP.has(x) || WORDS.some(w => x.startsWith(w)) ? x : WORDS.find(w => close(x, w)) ?? x).join(' ')} `
 /** Un moment ne fait pas un sujet : « combien de ventes aujourd'hui » parle de ventes */
-const TIME = new Set(['aujourd hui', 'cette semaine', 'semaine prochaine', 'demain', 'en premier', 'a faire en premier']), FIRM: Topic[] = ['argent', 'ventes', 'amazon', 'stock', 'site', 'code', 'bugs', 'reseaux', 'mails', 'chantier', 'du', 'payer', 'relance', 'abos', 'docs']
+const TIME = new Set(['aujourd hui', 'cette semaine', 'semaine prochaine', 'demain', 'en premier', 'a faire en premier']), FIRM: Topic[] = ['argent', 'ventes', 'amazon', 'stock', 'site', 'code', 'bugs', 'reseaux', 'mails', 'chantier', 'du', 'payer', 'relance', 'abos', 'docs', 'base']
 /** Sujets de la question, du plus net au moins net */
 export function topicsOf(q: string): Topic[] {
   const raw = plain(q), s = mend(raw), w = s.trim().split(' '), score = new Map<Topic, number>(); let moment = true
@@ -171,6 +173,11 @@ const DO: Record<Topic, (e: Env) => Out | null> = {
     const l = ps.flatMap(p => { const g = d.sync.find(x => x.id === 'gh-' + p.id)?.github; return g ? [{ p, g }] : [] }).sort((a, b) => b.g.pushedAt.localeCompare(a.g.pushedAt)); if (!l.length) return { text: 'Aucun dépôt GitHub lu pour l’instant.', links: [['GitHub', 'github']] }
     return { text: l.map(({ p, g }) => `${p.name} : dernier push ${ago(g.pushedAt)}${g.commits[0] ? `, « ${g.commits[0].msg} »` : ''}. ${g.run ? g.run.status !== 'completed' ? 'Tests en cours.' : g.run.result === 'success' ? 'Tests réussis.' : g.run.result === 'failure' ? `Tests en échec sur ${g.run.branch}.` : '' : 'Pas de tests.'}${g.pulls?.length ? ` ${pl(g.pulls.length, 'demande')} à relire.` : ''}${g.issues?.length ? ` ${pl(g.issues.length, 'problème signalé', 'problèmes signalés')}.` : ''}`).join('\n'), links: l.map(({ p }) => [`Code de ${p.name}`, `projet/${p.id}/code`]) }
   },
+  base({ q, d, ps, one }) {
+    const l = d.sync.flatMap(s => s.base && ps.some(p => p.id === s.projectId) ? [{ b: s.base, s, p: ps.find(p => p.id === s.projectId)! }] : []); if (!l.length) return { text: `${one ? `Aucune base reliée à ${one.name}` : 'Aucune base de données reliée'} pour l’instant. Relie-la une fois : YAK lira le nombre de lignes de chaque table.`, links: [['Bases de données', one ? `projet/${one.id}/base` : 'bases']] }
+    const w = plain(q).trim().split(' ').filter(x => x.length > 3).map(x => x.replace(/s$/, '')), hit = (n: string) => fold(n).split(/[^a-z0-9]+/).some(x => x.length > 3 && w.includes(x.replace(/s$/, ''))), nb = (n: number) => n.toLocaleString('fr-FR')
+    return { text: l.map(({ b, s, p }) => { const t = b.tables.filter(t => hit(t.n)), open = b.tables.filter(t => t.open).length; return `${p.name} : ${t.length ? t.slice(0, 5).map(t => `${nb(t.r)} ligne${t.r > 1 ? 's' : ''} dans ${t.n}`).join(', ') : `${nb(b.total)} lignes dans ${pl(b.tables.length, 'table')}, surtout ${b.tables.slice(0, 3).map(t => `${t.n} (${nb(t.r)})`).join(', ')}`}${b.users ? `. ${nb(b.users)} compte${b.users > 1 ? "s" : ""} client${b.users > 1 ? "s" : ""}` : ''}. Lue ${ago(s.at)}${s.error ? ', dernière lecture en échec' : ''}.${open ? ` ${pl(open, 'table')} sans règle d’accès.` : ''}` }).join('\n'), links: [['Bases de données', one ? `projet/${one.id}/base` : 'bases']] }
+  },
   bugs({ d, mine, name, one }) {
     const r = { haut: 0, moyen: 1, bas: 2 }, l = mine(d.items).filter(i => i.type === 'bug' && i.state !== 'corrige').sort((a, b) => r[a.level ?? 'moyen'] - r[b.level ?? 'moyen']); return { text: l.length ? `${pl(l.length, 'bug')} à corriger, le plus grave d’abord :\n${lines(l.map(i => `${i.title}${one ? '' : ` (${name(i.projectId)})`}, ${i.level === 'haut' ? 'bloquant' : i.level === 'bas' ? 'mineur' : 'gênant'}, ${STATES.bug[i.state].toLowerCase()}`))}` : 'Aucun bug ouvert.', links: [...new Set(l.map(i => i.projectId))].slice(0, 3).map(id => [`Bugs de ${name(id)}`, `projet/${id}/bugs`]) }
   },
@@ -251,7 +258,7 @@ export function reply(q: string, d: Data, now: string, pid?: string): Reply | nu
   const meet = agenda(q, d, now, new Date().toTimeString().slice(0, 5), pid); if (meet) { const h = /heure=([\d:]+)/.exec(meet.set ?? '')?.[1]; return { topic: 'ajout', links: [{ title: 'Calendrier', page: 'calendrier' }], acts: [meet], text: `${meet.title}, ${new Date(meet.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${h ? ` à ${h.replace(':', ' h ').replace(' h 00', ' h')}` : ', sans heure'}.` } }
   const talk = smallTalk(q, d, now, pid); if (talk) return talk
   const file = fileAsk(q, d, now, pid); if (file) return file
-  const sure = wise(q, d, now, pid); if (sure) return sure
+  const sure = topicsOf(q)[0] === 'base' && !/^\s*(ouvre|va|montre|affiche|aller)\b/i.test(q) ? null : wise(q, d, now, pid); if (sure) return sure
   const sheet = statement(q, d, now, pid); if (sheet) return sheet
   const cmd = command(q, d, now, pid); if (cmd) return { topic: 'ajout', links: [], text: cmd.hits.length > 1 ? `Plusieurs fiches correspondent : ${cmd.hits.map(h => `« ${h.title} »`).join(', ')}. Dis-moi laquelle.` : `C’est prêt pour « ${cmd.hits[0].title} ». Vérifie, puis valide.`, acts: cmd.hits.length > 1 ? [] : [cmd.act] }
   // Dans un dossier, nommer un autre projet fait répondre sur celui-là
@@ -273,7 +280,7 @@ export function reply(q: string, d: Data, now: string, pid?: string): Reply | nu
     return say(l.length ? `${pl(l.length, 'tâche terminée', 'tâches terminées')} ${r.label} :\n${lines(l.map(t => `${t.title}${one ? '' : ` (${e.name(t.projectId)})`}`), 10)}` : `Aucune tâche terminée ${r.label}.`, 'taches', [['Tâches', e.to(one?.id, 'taches', 'taches')]])
   }
   const how = p0.match(/ combien (?:de|d) (projet|client|fournisseur|contact|societe)s? /)?.[1]
-  if (how) { const c = e.mine(d.contacts), n = how === 'projet' ? d.projects.length : how === 'societe' ? d.companies.length : how === 'contact' ? c.length : c.filter(x => fold(x.role ?? '').includes(how)).length, l = how === 'projet' ? d.projects.map(p => p.name) : how === 'societe' ? d.companies.map(x => x.name) : c.filter(x => how === 'contact' || fold(x.role ?? '').includes(how)).map(x => x.name); return { text: `${pl(n, how === 'societe' ? 'société' : how)}${n ? ` :\n${lines(l, 8)}` : '.'}`, acts: [], links: how === 'projet' ? [{ title: 'Projets', page: 'accueil' }] : how === 'societe' ? [{ title: 'Sociétés', page: 'societes' }] : [{ title: 'Contacts', page: e.to(one?.id, 'contacts', 'contacts') }], topic: how === 'societe' ? 'societe' : how === 'projet' ? 'point' : 'contact' } }
+  if (how && topicsOf(q)[0] !== 'base') { const c = e.mine(d.contacts), n = how === 'projet' ? d.projects.length : how === 'societe' ? d.companies.length : how === 'contact' ? c.length : c.filter(x => fold(x.role ?? '').includes(how)).length, l = how === 'projet' ? d.projects.map(p => p.name) : how === 'societe' ? d.companies.map(x => x.name) : c.filter(x => how === 'contact' || fold(x.role ?? '').includes(how)).map(x => x.name); return { text: `${pl(n, how === 'societe' ? 'société' : how)}${n ? ` :\n${lines(l, 8)}` : '.'}`, acts: [], links: how === 'projet' ? [{ title: 'Projets', page: 'accueil' }] : how === 'societe' ? [{ title: 'Sociétés', page: 'societes' }] : [{ title: 'Contacts', page: e.to(one?.id, 'contacts', 'contacts') }], topic: how === 'societe' ? 'societe' : how === 'projet' ? 'point' : 'contact' } }
   let l = topicsOf(q); if (!l.length && (one && !pid || named.length > 1)) l = ['point']
   // « Le site marche ? » et « combien de tâches en retard » : le sujet précis passe avant le général
   if (/facture|encaiss|impaye|facutre/.test(p0) && l.includes('taches')) l = ['du', ...l]; if (l[0] === 'point' && (l.includes('argent') || !named[1] && /mois|annee/.test(p0))) l = ['argent', ...l]; if (/redige|ecris|prepare une reponse|prepare un mail/.test(p0) && !l.includes('relance') && !l.includes('du') && !/litige/.test(p0)) return null
@@ -287,11 +294,6 @@ export function reply(q: string, d: Data, now: string, pid?: string): Reply | nu
   return null
 }
 /** Calculs joints à la question quand une IA est reliée : elle n'a pas à compter elle-même */
-/** Jours fériés de France métropolitaine */
-export function holiday(d: string) {
-  const y = +d.slice(0, 4), a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114, easter = `${y}-${String(Math.floor(n / 31)).padStart(2, '0')}-${String(n % 31 + 1).padStart(2, '0')}`
-  return ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'].includes(d.slice(5)) || [1, 39, 50].some(k => addDays(easter, k) === d)
-}
 /** Créneaux libres des prochains jours ouvrés, lus dans le calendrier : lecture seule, jamais un titre ni un nom de rendez-vous */
 export function freeSlots(d: Pick<Data, 'items'>, now: string, days = 5, open = 9 * 60, close = 18 * 60): { date: string; slots: string[] }[] {
   const hm = (m: number) => `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`, out: { date: string; slots: string[] }[] = []

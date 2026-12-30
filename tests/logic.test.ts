@@ -248,7 +248,7 @@ test('diffusion, bibliothèque, remplissage, connexions', async () => {
 test('mail : demandes piégées refusées', () => {
   assert.equal(checkCall({ op: 'list', host: 'a.fr', port: 993, user: 'u', pass: 'p', folder: 'INBOX', query: null, before: null, uid: null }), undefined)
   const b = { op: 'send', host: 'a.fr', port: 993, user: 'u', pass: 'p', smtp: 's.fr', smtpPort: 465, mail: { from: 'a@b.fr', to: 'c@d.fr', subject: 'x', text: 'y' } }; assert.equal(checkCall(b), undefined)
-  for (const x of [{ ...b, mail: { ...b.mail, subject: 'x\r\nBcc: z@z.fr' } }, { ...b, mail: { ...b.mail, to: 'c@d.fr\nBcc: z@z.fr' } }, { ...b, smtpPort: 25 }, { ...b, port: 143 }, { ...b, op: 'delete' }, { ...b, op: 'body', uid: '1:*' }]) assert.ok(checkCall(x), JSON.stringify(x))
+  for (const x of [{ ...b, mail: { ...b.mail, subject: 'x\r\nBcc: z@z.fr' } }, { ...b, mail: { ...b.mail, to: 'c@d.fr\nBcc: z@z.fr' } }, { ...b, smtpPort: 25 }, { ...b, port: 25 }, { ...b, op: 'delete' }, { ...b, op: 'body', uid: '1:*' }]) assert.ok(checkCall(x), JSON.stringify(x))
 })
 test('tâches : états, dates, répétition, groupes', () => {
   const now = '2026-12-28', t = (x: object = {}) => ({ id: 'a', title: 'x', done: false, createdAt: '', ...x }) as any

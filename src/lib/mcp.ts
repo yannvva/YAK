@@ -9,6 +9,15 @@ export const MCPS: McpService[] = [
   { key: 'notion', name: 'Notion', host: 'notion.so', url: 'https://mcp.notion.com/mcp', what: 'Pages et bases de données', login: 'https://www.notion.so/login' },
   { key: 'sentry', name: 'Sentry', host: 'sentry.io', url: 'https://mcp.sentry.dev/mcp', what: 'Erreurs de tes sites et applications', login: 'https://sentry.io/auth/login/' },
 ]
+/** Autres services officiels à connexion directe, proposés dans « Relier un autre service » */
+export const MORE_MCP: McpService[] = [
+  { key: 'paypal', name: 'PayPal', host: 'paypal.com', url: 'https://mcp.paypal.com/mcp', what: 'Paiements, factures et litiges', login: 'https://www.paypal.com/signin' }, { key: 'canva', name: 'Canva', host: 'canva.com', url: 'https://mcp.canva.com/mcp', what: 'Tes créations et tes visuels', login: 'https://www.canva.com/login' },
+  { key: 'neon', name: 'Neon', host: 'neon.tech', url: 'https://mcp.neon.tech/mcp?readonly=true', what: 'Bases PostgreSQL, en lecture seule', login: 'https://console.neon.tech/login' },
+  { key: 'airtable', name: 'Airtable', host: 'airtable.com', url: 'https://mcp.airtable.com/mcp', what: 'Bases et tableaux', login: 'https://airtable.com/login' }, { key: 'linear', name: 'Linear', host: 'linear.app', url: 'https://mcp.linear.app/mcp', what: 'Tickets et projets', login: 'https://linear.app/login' },
+]
+/** Projets et clé publique lus dans le compte Supabase relié */
+export function supaProjects(t: string): { id: string; name: string }[] { const out = new Map<string, string>(); try { const a = t.indexOf('['), b = t.lastIndexOf(']'), l = JSON.parse(t.slice(a, b + 1)); for (const x of l) if (/^[a-z0-9]{20}$/.test(x?.id ?? x?.ref ?? '')) out.set(x.id ?? x.ref, String(x.name ?? '')) } catch { for (const m of t.matchAll(/"(?:id|ref)"\s*:\s*"([a-z0-9]{20})"[^{}]*?"name"\s*:\s*"([^"]{1,120})"/g)) out.set(m[1], m[2]) } return [...out].map(([id, name]) => ({ id, name })) }
+export const supaKey = (t: string, ok: (k: string) => boolean) => [...t.matchAll(/sb_publishable_[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+/g)].map(m => m[0]).filter(ok).sort((a, b) => +b.startsWith('sb_') - +a.startsWith('sb_'))[0]
 export type Conn = { url: string; access?: string; refresh?: string; exp?: number; token?: string; client?: string; secret?: string; resource?: string }
 export const secretId = (key: string) => 'cx-mcp-' + key, syncId = (key: string) => 'mcp-' + key
 /** Services reliés que les agents peuvent lire */
