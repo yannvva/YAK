@@ -24,11 +24,12 @@ export function checkReply(t: string, known: string, o: { sums?: number[]; /** p
   return { stop, look }
 }
 /** Demande classique d'escroquerie : YAK n'y prépare pas de réponse tout seul */
-export function trap(text: string): string | null {
+export function trap(text: string, mass = false): string | null {
   const s = fold(text).replace(/[’']/g, ' ')
   if (/(nouveau|nouvelles?|chang\w+|modifi\w+|mis\w* a jour).{0,40}(rib|iban|coordonnees bancaires|compte bancaire)|(rib|iban|coordonnees bancaires).{0,40}(nouveau|chang\w+|modifi\w+)/.test(s)) return 'Ce mail annonce un changement de RIB. Appelle la personne à son numéro habituel avant de payer.'
   if (/(mot de passe|code (recu|sms|de verification|a six chiffres)|identifiants? de connexion).{0,60}(envo|communi|transmet|donn|repond)|(envo|communi|transmet|donn)\w*.{0,60}(mot de passe|code (recu|sms|de verification))/.test(s)) return 'Ce mail demande un mot de passe ou un code. Ne le donne jamais par mail.'
-  if (/cartes? cadeaux?|bitcoin|crypto ?monnaie|western union|virement (urgent|immediat)/.test(s)) return 'Demande de paiement inhabituelle. Vérifie de vive voix avant de répondre.'
+  // Une publicité pour des cartes cadeaux n'est pas une demande d'argent
+  if (/bitcoin|crypto ?monnaie|western union|virement (urgent|immediat)/.test(s) && !mass || !mass && /cartes? cadeaux?/.test(s) && /(achet|procur|prendre|recuper|besoin|envoi|envoy|grat+|code)\w*.{0,80}cartes? cadeaux?|cartes? cadeaux?.{0,80}(achet|procur|envoi|envoy|code|photo|urgent|rembours)/.test(s)) return 'Demande de paiement inhabituelle. Vérifie de vive voix avant de répondre.'
   return null
 }
 /** L'adresse de réponse mène ailleurs que l'expéditeur affiché */

@@ -16,7 +16,7 @@ import { Select, Suggest } from '../select'
 
 const PRESETS: [string, string][] = [['Firebase', 'https://console.firebase.google.com'], ['Stripe', 'https://dashboard.stripe.com'], ['Analytics', 'https://analytics.google.com'], ['Search Console', 'https://search.google.com/search-console']]
 const SHORT = [['admin', 'Page d’administration', 'monsite.fr/admin'], ['repo', 'Dépôt GitHub', 'proprietaire/depot'], ['drive', 'Dossier Google Drive', 'https://drive.google.com/drive/folders/…'], ['supabase', 'Projet Supabase', 'https://xxxx.supabase.co'], ['supabaseKey', 'Clé publique Supabase', 'sb_publishable_…']] as const
-const EXTRA = [['host', 'Hébergeur'], ['registrar', 'Domaine acheté chez'], ['stack', 'Technologies'], ['local', 'Dossier du code sur ton ordinateur'], ['account', 'Compte utilisé pour gérer le site']] as const
+const EXTRA = [['host', 'Hébergeur'], ['registrar', 'Domaine acheté chez'], ['stack', 'Technologies'], ['local', 'Dossier du code sur ton ordinateur'], ['localUrl', 'Adresse locale, si le projet tourne en service'], ['account', 'Compte utilisé pour gérer le site']] as const
 
 /** Réduit une image à 160 px pour la garder dans la fiche du projet */
 async function shrink(f: File) {

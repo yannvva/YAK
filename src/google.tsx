@@ -1,3 +1,4 @@
+import { LANCER } from './lib/poste'
 import { useEffect } from 'react'
 import { useApp } from './ctx'
 import { GOOGLE_ALL, GOOGLE_SECRET, googleToken, setKeeper } from './lib/google'
@@ -15,7 +16,7 @@ export function GoogleKeeper() {
     if (!s) { cached = null; setKeeper(null); return }
     setKeeper(async () => {
       if (!vault) throw new Error('Ouvre le coffre : ton accès Google y est rangé.'); if (cached?.iv === s.iv && cached.conn.access && (cached.conn.exp ?? 0) > Date.now() + 90_000) return cached.conn.access
-      return going ??= (async () => { const conn: GConn = JSON.parse((await unseal(vault, s)).password); if (conn.access && (conn.exp ?? 0) > Date.now() + 90_000) { cached = { iv: s.iv, conn }; return conn.access } if (!localToken()) throw new Error('Ouvre YAK avec « lancer-yak.cmd » : c’est lui qui garde ta connexion Google.'); const r = await local<{ conn: GConn }>('compte/frais', { conn }); cached = { iv: s.iv, conn: r.conn }; return r.conn.access! })().finally(() => { going = null })
+      return going ??= (async () => { const conn: GConn = JSON.parse((await unseal(vault, s)).password); if (conn.access && (conn.exp ?? 0) > Date.now() + 90_000) { cached = { iv: s.iv, conn }; return conn.access } if (!localToken()) throw new Error('Ouvre YAK avec « ' + LANCER + ' » : c’est lui qui garde ta connexion Google.'); const r = await local<{ conn: GConn }>('compte/frais', { conn }); cached = { iv: s.iv, conn: r.conn }; return r.conn.access! })().finally(() => { going = null })
     })
     return () => setKeeper(null)
   }, [s?.iv, vault])

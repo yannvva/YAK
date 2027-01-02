@@ -5,6 +5,7 @@ import { Card } from '../parts'
 import { Confirm, day, Empty, Modal, ProjectSelect, Segment } from '../ui'
 import { UnlockModal } from './Unlock'
 import { KeyDoor } from './KeyDoor'
+import { AccessModal } from './Acces'
 import { seal, unseal } from '../lib/vault'
 import { cash, isReadKey, readSales, REASON } from '../lib/stripe'
 import { ago, today } from '../lib/logic'
@@ -45,11 +46,11 @@ const localDay = (at: string) => { const d = new Date(at); return `${d.getFullYe
 function trend(s: Sales) { if (s.partial || s.prev30 <= 0) return null; const t = Math.round((s.d30 / s.prev30 - 1) * 100); return { t, text: `${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)} % par rapport aux 30 jours d’avant` } }
 const ST: Record<string, [string, string]> = { succeeded: ['Payé', 'good'], failed: ['Échoué', 'bad'], pending: ['En attente', 'warn'] }
 export function SalesPage({ p }: { p: Project }) {
-  const { data, demo, toast, remove } = useApp(), g = useStripe(), [step, setStep] = useState<'' | 'unlock' | 'key' | 'off'>(''), [ask, setAsk] = useState(false), sy = salesOf(data.sync, p), s = sy?.sales, has = g.has(p), tr = s && trend(s), fresh = !!sy && localDay(sy.at) === today()
+  const { data, demo, toast, remove } = useApp(), g = useStripe(), [step, setStep] = useState<'' | 'unlock' | 'key' | 'off'>(''), [ask, setAsk] = useState(false), [door, setDoor] = useState(false), sy = salesOf(data.sync, p), s = sy?.sales, has = g.has(p), tr = s && trend(s), fresh = !!sy && localDay(sy.at) === today()
   useEffect(() => { if (has && !g.locked && (!sy || Date.now() - +new Date(sy.at) > STALE)) g.sync(p, true) }, [has, g.locked])
   useEffect(() => { if (step === 'unlock' && !g.locked) setStep('key') }, [g.locked, step])
   const link = () => demo ? toast('La liaison marche dans ta version installée') : setStep(g.locked ? 'unlock' : 'key')
-  return <>{!has ? <section className="card repo0"><h2>Relie Stripe</h2><p className="quiet">Tes vraies ventes, les remboursements et les litiges à traiter, lus directement chez Stripe. La clé est en lecture seule et reste chiffrée dans ton coffre.</p><div className="btns"><button className="btn" onClick={link}>Relier Stripe</button></div></section> : <>
+  return <>{!has ? <section className="card repo0"><h2>Relie Stripe</h2><p className="quiet">Tes vraies ventes, les remboursements et les litiges à traiter, lus directement chez Stripe. La clé est en lecture seule et reste chiffrée dans ton coffre.</p><div className="btns"><button className="btn" onClick={() => setDoor(true)}>Chercher dans mes projets</button><button className="btn ghost" onClick={link}>Coller une clé</button></div>{door && <AccessModal only="stripe" pid={p.id} onClose={() => setDoor(false)} />}</section> : <>
     <div className="tools"><p className="lead">{sy ? `Lu chez Stripe ${ago(sy.at)}` : 'Pas encore lu'}{s && !s.live && <span className="pill warn">Mode test</span>}</p><div className="btns"><button className="btn ghost" onClick={link}>Changer la clé</button><button className="btn" disabled={g.busy[p.id]} onClick={() => g.locked && !demo ? setAsk(true) : g.sync(p)}>{g.locked && !demo ? <Lock size={17} /> : <RefreshCw size={17} />}{g.busy[p.id] ? 'Lecture…' : g.locked && !demo ? 'Ouvrir le coffre' : 'Actualiser'}</button></div></div>
     {sy?.error && <p className="err" role="alert">{sy.error}</p>}{!s ? <Empty>Actualise pour lire tes ventes.</Empty> : <div className="grid12">
       <section className="card s12 figures"><div><span>Ventes, 30 jours</span><b>{cash(s.d30, s.currency)}</b><small>{tr ? tr.text : `${s.n30} paiement${s.n30 > 1 ? 's' : ''}`}</small></div><div><span>Aujourd’hui</span><b>{fresh ? cash(s.today, s.currency) : '—'}</b>{!fresh && <small>actualise pour voir</small>}</div><div><span>Panier moyen</span><b>{s.basket ? cash(s.basket, s.currency) : '—'}</b><small>{s.n30} paiement{s.n30 > 1 ? 's' : ''}</small></div><div><span>Solde disponible</span><b>{s.available === null ? '—' : cash(s.available, s.currency)}</b>{!!s.pending && <small>{cash(s.pending, s.currency)} en attente</small>}</div></section>

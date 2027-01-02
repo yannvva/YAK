@@ -4,7 +4,7 @@ Ton poste de pilotage privé : un Dashboard d'alertes, des agents et un dossier 
 
 **Logo :** le tien est en place partout (chargement, menu, onglet, téléphone, veille). Pour le changer : `src/logo.webp`, `src/tete.webp`, `public/logo.webp`, `public/favicon.ico` et les images `favicon-*`, `icone-*`, `apple-touch-icon` de `public`.
 
-**Démarrer sur Windows :** double-clique sur `lancer-yak.cmd`. Sans réglage Supabase, YAK s'ouvre en **mode réel sans compte** : tes données restent dans le navigateur de cet ordinateur. Fais une sauvegarde de temps en temps (Réglages > Sauvegarde). Pour voir la démonstration avec des exemples : `npm run demo`.
+**Démarrer :** double-clique sur `lancer-yak.command` sur Mac, ou `lancer-yak.cmd` sur Windows. Après un téléchargement depuis GitHub, la première ouverture prépare YAK toute seule (une minute). Il faut [Node.js](https://nodejs.org) 22 ou plus récent. Sans réglage Supabase, YAK s'ouvre en **mode réel sans compte** : tes données restent dans le navigateur de cet ordinateur. Fais une sauvegarde de temps en temps (Réglages > Sauvegarde). Pour voir la démonstration avec des exemples : `npm run demo`.
 
 ## 1. Installer avec Supabase (plusieurs utilisateurs)
 
@@ -36,7 +36,7 @@ Tu avais commencé en mode réel sans compte ? Télécharge une sauvegarde avant
 
 **Partager.** Dans un projet, **Partager** : l'adresse, le droit (lecture ou modification), les rubriques et une date de fin. La personne accepte, et le dossier apparaît dans son tableau de bord. « Aperçu » montre exactement ce qu'elle verra. Ne sont jamais partagés : coffre, société, mails, conversations avec l'IA, mémo et objectifs. Les chiffres d'un dossier reçu ne se mélangent pas à ton argent.
 
-**Surveillance jour et nuit** : double-clique sur `surveillance-en-ligne.cmd`. Une page Supabase s'ouvre pour te connecter, puis tout s'installe seul : le programme de contrôle, son mot de passe et le passage toutes les 30 minutes. Il peut aussi envoyer les alertes sur ton téléphone avec l'application gratuite **ntfy**. Relance-le quand tu veux : il met à jour sans rien effacer. Pour arrêter, lance `surveillance-en-ligne.cmd arreter`.
+**Surveillance jour et nuit** : double-clique sur `surveillance-en-ligne.command` (Mac) ou `surveillance-en-ligne.cmd` (Windows). Une page Supabase s'ouvre pour te connecter, puis tout s'installe seul : le programme de contrôle, son mot de passe et le passage toutes les 30 minutes. Il peut aussi envoyer les alertes sur ton téléphone avec l'application gratuite **ntfy**. Relance-le quand tu veux : il met à jour sans rien effacer. Pour arrêter, lance `surveillance-en-ligne.cmd arreter`.
 
 À la main, avec Slack ou Discord : `npx supabase@2 secrets set ALERT_URL=ADRESSE --project-ref TON-PROJET`.
 
@@ -60,21 +60,21 @@ Ce mot de passe ouvre YAK. Le **mot de passe maître** ouvre le coffre : choisis
 | Google Drive, Analytics, Search Console | Réglages > Connexions, ou page Google Drive | Lecture seule. Dans Google Cloud, sur le même projet : active **Google Drive API**, **Google Analytics Admin API**, **Google Analytics Data API** et **Google Search Console API**, puis ajoute ton adresse aux utilisateurs de test de l'écran de consentement |
 | Netlify, Vercel | Réglages > Connexions | Un jeton. Le lanceur local doit tourner, car ton navigateur ne peut pas appeler ces services seul |
 | Société | Projet > Société | Le nom ou le SIREN : la fiche se remplit avec l'annuaire public |
-| Intelligence artificielle | Réglages > Intelligence artificielle | Facultatif : une clé Claude API avec une limite de dépense, ou ton propre serveur (partie 6) |
+| Intelligence artificielle | Réglages > Intelligence artificielle | Facultatif : une clé Claude API avec une limite de dépense, ou ton propre serveur (partie 5) |
 | PageSpeed | Réglages > Connexions | Facultatif : une clé Google limitée à PageSpeed Insights |
 
 Les chiffres se mettent à jour quand tu ouvres une page ou cliques sur « Actualiser », coffre ouvert.
 
 ## 4. Lancer tes projets locaux
 
-1. Ouvre YAK avec `lancer-yak.cmd` : le lanceur démarre avec lui et se relie tout seul.
+1. Ouvre YAK avec `lancer-yak.command` (Mac) ou `lancer-yak.cmd` (Windows) : le lanceur démarre avec lui et se relie tout seul.
 2. Pour l'utiliser depuis YAK en ligne, ajoute l'adresse du site comme ci-dessous, relance, puis colle le code affiché dans **Réglages > Lanceur local**.
-3. Dans un projet, **Modifier > Hébergeur, domaine et technique > Dossier du code**, par exemple `C:\Sites\monprojet`.
+3. Dans un projet, **Modifier > Hébergeur, domaine et technique > Dossier du code**, par exemple `/Users/moi/Sites/monprojet` ou `C:\Sites\monprojet`.
 4. Page **Code** : « Lancer le projet ».
 
 Chrome et Edge demandent l'accès au réseau local : accepte. Safari peut bloquer cette liaison. Le lanceur n'écoute que ton ordinateur, exige le code, et ne démarre que les scripts du `package.json`. Avec ton propre nom de domaine, ajoute-le dans `.yvpro-lanceur.json` de ton dossier utilisateur : `"origins": ["https://mondomaine.fr"]`.
 
-## 6. Mail et agents
+## 5. Mail et agents
 
 **Mail.** Range l'adresse et le mot de passe de la boîte dans Accès et clés (type Boîte mail). Dans **Réglages > Mail**, choisis la passerelle : le lanceur local (gratuit, sur ton ordinateur). Gmail, Yahoo et iCloud demandent un mot de passe d'application. Microsoft (Outlook, Hotmail) n'accepte plus ce type de connexion. La passerelle n'enregistre pas ton mot de passe.
 
@@ -96,15 +96,15 @@ Chrome et Edge demandent l'accès au réseau local : accepte. Safari peut bloque
 
 **Bugs.** Projet > Site et code > Bugs et journaux. Quand un projet lancé en local plante, son journal peut devenir un bug. « Copier pour corriger » prépare la demande pour ton outil de code. YAK ne modifie pas ton code lui-même.
 
-## 7. Aller vite
+## 6. Aller vite
 
 - **Une phrase suffit :** « appeler le client demain #dcr ! » crée la tâche pour demain, dans DCR, en prioritaire. Il comprend aussi « vendredi », « 15 janvier », « dans 3 jours », « chaque semaine ».
 - **Ctrl K** ouvre la recherche : elle trouve, ouvre et crée tout, sans la souris.
 - **Annuler :** après une suppression ou une modification, le message propose « Annuler » pendant quelques secondes (sauf pour un fichier envoyé, effacé pour de bon).
 - **Factures :** dans Argent, coche « Pas encore payé ». La facture attend dans « Factures en attente », hors de tes chiffres. « Relancer » prépare le message, tu l'envoies toi-même.
-- **Sites :** YAK teste tes sites tout seul tant qu'il est ouvert. Pour un suivi jour et nuit, active la surveillance (partie 5).
+- **Sites :** YAK teste tes sites tout seul tant qu'il est ouvert. Pour un suivi jour et nuit, active la surveillance (partie 1).
 
-## 8. Sécurité
+## 7. Sécurité
 
 - Le coffre est chiffré dans ton navigateur (AES-256). La base voit seulement le nom, le type, le projet, l'environnement, la date de renouvellement et le compte public (pseudo ou adresse).
 - La création du coffre demande Internet : un appareil hors ligne ne peut donc pas écraser un coffre existant.
@@ -202,6 +202,20 @@ Si tu avais déjà lancé `supabase/schema.sql`, relance-le : il ne supprime rie
 - 12.8, démarrage : `lancer-yak.cmd` ouvre une version prête (dossier `poste`), sans `npm install`. Le dossier `node_modules` ne sert plus qu'à modifier le code : tu peux le supprimer pour gagner de la place. YAK prévient quand le disque est presque plein, et se met à jour tout seul quand de nouveaux fichiers arrivent. Pour refabriquer `poste` après un changement du code : `npm install`, puis `npm run poste`.
 - 12.9 : « Importer un dossier » copie un dossier entier de l'ordinateur (ou de Google Drive installé dessus) avec ses sous-dossiers, sans rien relier ; on peut aussi glisser le dossier dans la page. Deux fenêtres superposées ne se gênent plus, refermer une liste ne referme plus la fenêtre, et YAK relancé juste après une fermeture démarre bien.
 - 12.10 : ouverture bien plus rapide, première visite d'une page sans écran d'attente, ancienne liaison Firebase et code inutilisé retirés. Nouvelle société : quand le registre masque le nom, YAK le dit et te place dans la bonne case.
+- 12.42 : YAK tourne en arrière-plan. Fermer le Terminal ne l'arrête plus, et il se relance seul après un plantage. Réglages montre depuis quand il tourne, son journal et le bouton pour l'arrêter. S'il est arrêté, un seul message le dit, au lieu d'une erreur dans chaque carte. Page Base corrigée sur téléphone.
+- 12.41 : chaque chiffre s'ouvre et s'explique (provenance, appareil, page, type, semaine contre semaine). Les erreurs de tes visiteurs sont regroupées par problème, à noter comme bug d'un clic. Alertes sur le Dashboard et notification du Mac en cas de vague d'erreurs, d'arrêt net ou d'automatisation qui ne réagit plus. Visuel de la page de chaque projet sur sa fiche : ce qui tourne sur l'ordinateur, sinon le site public.
+- 12.40 : suivi des bases. Nouveaux utilisateurs, commandes, contenus, visites et erreurs sur 24 h, 7 et 30 jours ; automatisations repérées dans le code et trace qu'elles laissent dans la base ; tables qui bougent et programme qui les écrit ; tables demandées mais absentes. Onglet « Chiffres » dans Bases de données, chiffres dans la vue d'ensemble. Site web, Code, Bugs, Base et Technique détaillés depuis le code. YAK prévient quand un autre navigateur a bien plus de données.
+- 12.39 : copies automatiques dans « YAK sauvegardes », une minute après chaque changement, avec reprise en un clic depuis un navigateur vide. Restauration plus solide : un détail illisible est signalé, il ne bloque plus tout. Alerte du Mac quand un projet se met à écrire dans une base. Bugs bloquants regroupés par projet.
+- 12.38 : Mail refait comme une vraie messagerie : boîte, recherche et onglets dans une seule carte, messages groupés par jour, actions au survol, texte propre (codes décodés, liens nommés, pied et historique repliés), mise en page d’origine à sa taille avec images bloquées. Publicités mieux reconnues, fausses alertes retirées. Chaque projet a sa page Mail.
+- 12.37 : Bases de données, « Qui y accède » : d’après le code, quels projets lisent ou écrivent dans chaque base, table par table, qui a changé ce code et quand, nouveaux accès signalés. Chat : réponses au fil de l’eau, question jamais perdue, arrêter, continuer, réessayer. Savoir-faire longs coupés proprement et signalés.
+- 12.36 : page Chat (historique, aperçu des fichiers Excel et Word, recherche web, vérifications), page Agents refaite, savoir-faire repris de GitHub : on colle une adresse, on relit, on choisit qui s’en sert. Essai du savoir-faire choisi pour une demande. Lien d’une base trouvée sans ouvrir le coffre, alertes de sécurité jugées sur les vrais champs.
+- 12.35 : connexion directe. YAK trouve dans les fichiers de tes projets les bases (Firebase, Supabase, PostgreSQL, MySQL, SQLite), les boîtes mail et Stripe, ou les reconnaît quand tu les colles. Les clés trouvées restent dans leurs fichiers. Chaque base est contrôlée : tables personnelles lisibles sans compte, tables manquantes, dernière donnée, vitesse. Lecture seule.
+- 12.34 : ménage bien plus prudent (données, voix, caches, fichiers ignorés par Git et pages réelles ne sont jamais proposés), dossiers de dépendances bloqués à l'envoi, projets du dossier personnel trouvés, réponse à un mail envoyé adressée à la bonne personne.
+- 12.33 : Mail lit le contenu : ce qu'on te demande, le délai, le montant, les arnaques, tes messages sans réponse, recherche en phrases, conversations regroupées, ménage par expéditeur, annulation. Surveillance, Ordinateur : suivi complet d'une application Expo (App Store, mises à jour à distance, code QR), ménage des fichiers inutiles vers « YAK mis de côté », branches et envoi contrôlé sur la branche principale, logos lus dans les dossiers.
+- 12.32 : Surveillance, Ordinateur : tout ce qui tourne sur ton Mac, même lancé ailleurs, avec ports, journaux, dates, chemin, et la bonne version de chaque projet comparée entre ses copies et avec GitHub.
+- 12.31 : un veilleur teste tes sites même page fermée, tant que YAK tourne : toutes les 15 minutes, toutes les 2 minutes pendant une panne, sans confondre une panne avec une coupure de ta connexion. Alertes du Mac, démarrage avec la session (Surveillance > Alertes et réglages). Projets de cet ordinateur : dossier, service local et travail non enregistré dans Git, même sans package.json. « Lancer » crée un fichier de lancement dans « lanceurs » : il télécharge le projet depuis GitHub si le dossier manque, installe les dépendances, puis démarre. Diagnostic : points nouveaux et points corrigés, pages testées différentes chaque jour.
+- 12.30 : Surveillance refaite. « À faire en premier » classe les urgences de tous les sites. Diagnostic quotidien d’une trentaine de points (sécurité, Google, vitesse, e-mails, liens et plan du site), avec la correction à faire et une note sur 100 ; un point peut être accepté tel quel. « Temps suivi » dit sur quelle part des heures la disponibilité est vraiment mesurée. Les lenteurs communes à tous les sites viennent de la connexion et ne comptent plus. Temps de réponse mesuré comme un premier visiteur, et détaillé. Vendeur du domaine lu au registre.
+- 12.29 : YAK sur Mac comme sur Windows (fichier de démarrage, raccourcis ⌘, messages, navigateurs pour le PDF) ; première ouverture automatique après un téléchargement ; même protection en local qu’en ligne contre le code étranger ; lecture d’un site jamais redirigée vers ta box ou ton ordinateur ; mode hors ligne réparé (il ne s’installait pas toujours, puis perdait ses fichiers de démarrage) ; une relance ne parle plus de « précédents messages » si le client n’en a reçu aucun ; page Argent lisible au téléphone.
 - 12.28 : bases de données dans les alertes, la Vue 360, les agents et les réponses (« combien de clients dans la base ? ») ; mise en page revue pour une fenêtre moyenne ; fonds colorés plus fidèles aux thèmes.
 - 12.27 : page Bases de données (Supabase et Firebase avec ton compte, clé générée pour WordPress, PrestaShop, PHP, Netlify, Vercel), lecture seule ; un dossier créé par l'agent se remplit dans une fenêtre d'avancement ; une action annoncée par l'IA est toujours donnée à YAK, sinon c'est dit ; règles revues : 21 règles prêtes, état en direct, « Tout faire », dates sûres.
 - 12.26 : toutes les pages revues, 43 thèmes (Joker, Iron Man, Spider-Man, Shrek, Batman…), Dashboard refait : blocs à ranger dans ton ordre, évolution sur 6 ou 12 mois, ce qui attend ton accord, tri par projet.

@@ -1,3 +1,4 @@
+import { LANCER } from '../lib/poste'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Check, Copy, ExternalLink, Globe, KeyRound, Link2, Loader, Lock, LogIn, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import { newId, useApp } from '../ctx'
@@ -28,7 +29,7 @@ export function DirectConnect({ s: asked, onKey, onNext, onClose }: { s?: McpSer
   useEffect(() => { live.current = true; return () => { live.current = false } }, [])
   const login = v.login ?? acc.login, pass = v.pass ?? '', ready = pass || acc.pass
   async function go(e: FormEvent) {
-    e.preventDefault(); setErr(''); if (demo) return setErr('La connexion marche dans ta version installée.'); if (!localToken()) return setErr('Ouvre YAK avec « lancer-yak.cmd » : c’est lui qui garde le lien avec tes services.'); if (!safeUrl(s.url)?.startsWith('https:')) return setErr('Colle une adresse qui commence par https://'); if (!vault) return setErr('Le coffre s’est refermé')
+    e.preventDefault(); setErr(''); if (demo) return setErr('La connexion marche dans ta version installée.'); if (!localToken()) return setErr('Ouvre YAK avec « ' + LANCER + ' » : c’est lui qui garde le lien avec tes services.'); if (!safeUrl(s.url)?.startsWith('https:')) return setErr('Colle une adresse qui commence par https://'); if (!vault) return setErr('Le coffre s’est refermé')
     // La fenêtre s'ouvre pendant le clic, sinon le navigateur la bloque
     const me = ++run.current, w = window.open('', 'yak-connexion', 'width=560,height=760'); setStep('ouvre')
     try {

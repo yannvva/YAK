@@ -1,3 +1,4 @@
+import { LANCER } from '../lib/poste'
 import { useEffect, useRef, useState } from 'react'
 import { Copy, ExternalLink, Globe, Loader, LogIn } from 'lucide-react'
 import { useApp } from '../ctx'
@@ -14,7 +15,7 @@ export function MailLogin({ kind, mail, onConn, onBusy, onGoogle }: { kind: 'goo
   const { own, vault, demo } = useApp(), copy = useCopy(), g = own.secrets.find(s => s.id === GOOGLE_SECRET), [id, setId] = useState(msId), [ed, setEd] = useState(!msId()), [step, setStep] = useState<'' | 'attend' | 'test'>(''), [code, setCode] = useState<{ code: string; auth: string } | null>(null), [err, setErr] = useState(''), live = useRef(true), run = useRef(0), name = kind === 'google' ? 'Google' : 'Microsoft'
   useEffect(() => { live.current = true; return () => { live.current = false } }, []); useEffect(() => onBusy(!!step), [step])
   async function go() {
-    setErr(''); if (demo) return setErr('Relie tes vraies boîtes dans ta version installée'); if (!localToken()) return setErr('Ouvre YAK avec « lancer-yak.cmd » pour cette connexion.'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return setErr('Écris d’abord ton adresse e-mail en entier'); if (!vault) return setErr('Le coffre s’est refermé'); if (kind === 'microsoft' && !isMsId(id)) return setErr('Colle l’identifiant de l’application, par exemple 1b2c3d4e-…')
+    setErr(''); if (demo) return setErr('Relie tes vraies boîtes dans ta version installée'); if (!localToken()) return setErr('Ouvre YAK avec « ' + LANCER + ' » pour cette connexion.'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return setErr('Écris d’abord ton adresse e-mail en entier'); if (!vault) return setErr('Le coffre s’est refermé'); if (kind === 'microsoft' && !isMsId(id)) return setErr('Colle l’identifiant de l’application, par exemple 1b2c3d4e-…')
     const me = ++run.current, on = () => live.current && run.current === me, w = kind === 'google' ? window.open('', 'yak-connexion', 'width=560,height=760') : null; setStep('attend'); setCode(null)
     try {
       const c = g && kind === 'google' ? JSON.parse((await unseal(vault, g)).password) as Conn : null, r = await local<{ state: string; auth: string; code?: string }>('compte/start', kind === 'google' ? { kind, id: c?.client, secret: c?.secret, scopes: GOOGLE_MAIL, mail } : { kind, id: id.trim() }); if (!on()) return void w?.close()

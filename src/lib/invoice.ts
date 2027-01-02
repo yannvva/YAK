@@ -21,9 +21,10 @@ const fr = (s: string) => s.split('-').reverse().join('/')
 /** Message de relance, plus ferme quand le retard grandit */
 export function chaseText(m: Money, from: string, now: string) {
   const n = lateDays(m, now), ref = m.ref ? `la facture ${m.ref}` : `la facture « ${m.label} »`, sum = (m.amount / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
-  const subject = `${n > 30 ? 'Dernière relance' : n > 0 ? 'Relance' : 'Rappel'} : ${m.ref ? `facture ${m.ref}` : m.label}`
+  const subject = `${n > 30 && m.chased ? 'Dernière relance' : n > 0 ? 'Relance' : 'Rappel'} : ${m.ref ? `facture ${m.ref}` : m.label}`
   const body = n === 0 ? `Je me permets de vous rappeler que ${ref}, d’un montant de ${sum}, arrive à échéance le ${fr(dueOf(m))}.\n\nPouvez-vous me confirmer que le règlement est prévu ?`
-    : n <= 30 ? `Sauf erreur de ma part, ${ref}, d’un montant de ${sum}, devait être réglée le ${fr(dueOf(m))}. Je n’ai pas encore reçu votre paiement.\n\nPouvez-vous m’indiquer la date prévue pour le règlement ? S’il est déjà parti, ne tenez pas compte de ce message.`
+    // Jamais relancé : ne pas parler de messages que le client n'a pas reçus
+    : n <= 30 || !m.chased ? `Sauf erreur de ma part, ${ref}, d’un montant de ${sum}, devait être réglée le ${fr(dueOf(m))}. Je n’ai pas encore reçu votre paiement.\n\nPouvez-vous m’indiquer la date prévue pour le règlement ? S’il est déjà parti, ne tenez pas compte de ce message.`
     : `Malgré mes précédents messages, ${ref}, d’un montant de ${sum}, reste impayée. Elle devait être réglée le ${fr(dueOf(m))}, soit ${n} jours de retard.\n\nMerci de procéder au règlement sous 8 jours, ou de m’appeler pour convenir d’une solution.`
   return { subject, body: `Bonjour,\n\n${body}\n\nCordialement,\n${from}` }
 }

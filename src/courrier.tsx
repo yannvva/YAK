@@ -39,7 +39,7 @@ export function MailClock() {
       const ctx = mailContext(data), got = await Promise.all(boxes.map(async b => { const r = await m.call(b, { op: 'list', folder: 'INBOX' }).catch(() => null); if (!r) return []; const l = (r.list ?? []).map((x): Row => ({ ...x, box: b.id, folder: 'INBOX' })); store.save('sync', { id: 'ml-' + b.id, projectId: b.projectId ?? '', at: new Date().toISOString(), mail: { unread: r.unread ?? 0, top: l.filter(x => !x.seen && sortMail(x, ctx).rank === 'top').length } }).catch(() => {}); return l }))
       // Répondu ailleurs entre-temps : la réponse préparée n'a plus de raison d'être
       for (const r of got.flat()) if (r.answered && READY.has(keyOf(r))) { READY.delete(keyOf(r)); setDraftOf(keyOf(r), '') }
-      const l = toAnswer(got.flat().map(r => { const s = sortMail(r, ctx); return { r, top: s.rank === 'top', risk: s.risk } }), keyOf, k => DRAFTS.has(k) || SKIP.has(k) || SENT.has(k), Date.now(), 3).slice(0, 5); let n = 0
+      const l = toAnswer(got.flat().map(r => { const s = sortMail(r, ctx); return { r, top: s.rank === 'top', risk: s.risk || !!trap(r.peek ?? '', s.mass) } }), keyOf, k => DRAFTS.has(k) || SKIP.has(k) || SENT.has(k), Date.now(), 3).slice(0, 5); let n = 0
       for (const r of l) { if (key.current !== vault || !leftToday()) break; const box = boxes.find(b => b.id === r.box)!; use(); if (await prepareOne({ r, box, pid: projectOfMail(r, box, data), m, writer })) n++ }
       if (n) { const t = `${n} réponse${n > 1 ? 's' : ''} prête${n > 1 ? 's' : ''} à relire`; toast(t, false, undefined, () => go('mail/pretes')); ring(t, 'Rien n’est parti. Ouvre YAK, page Mail.', 'mail') }
     } catch { /* boîte ou IA indisponible : on réessaie au prochain passage */ } finally { busy.current = false }

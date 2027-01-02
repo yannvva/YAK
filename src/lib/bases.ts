@@ -3,12 +3,13 @@ import type { Base, Data } from '../types.ts'
 /** Bases de données des projets : lues, jamais modifiées. YAK garde les noms de tables et les nombres de lignes, jamais le contenu. */
 export const baseId = (kind: Base['kind'], ref: string) => `db-${kind}-${ref}`
 export const keySecret = (ref: string) => 'cx-base-' + ref
+export const directSecret = (ref: string) => 'cx-direct-' + ref
 export const FIRE_SECRET = 'cx-firebase'
 export type Linked = Base & { id: string; projectId: string; at: string; error?: string; /** clé présente dans le coffre, jamais encore lue */ fresh?: boolean }
 export function basesOf(d: Pick<Data, 'sync' | 'secrets'>): Linked[] {
   const l = d.sync.flatMap((s): Linked[] => s.base ? [{ ...s.base, id: s.id, projectId: s.projectId, at: s.at, error: s.error }] : []), seen = new Set(l.map(x => x.ref))
   // Après une restauration, le lien revient du coffre
-  return [...l, ...d.secrets.filter(s => s.id.startsWith('cx-base-') && !seen.has(s.id.slice(8))).map((s): Linked => ({ kind: 'cle', ref: s.id.slice(8), name: s.label.replace(/^Base de données, /, ''), tables: [], total: 0, log: [], id: baseId('cle', s.id.slice(8)), projectId: s.projectId ?? '', at: s.createdAt, fresh: true }))]
+  return [...l, ...d.secrets.filter(s => s.id.startsWith('cx-direct-') && !seen.has(s.id.slice(10))).map((s): Linked => ({ kind: 'direct', ref: s.id.slice(10), name: s.label.replace(/^Base directe, /, ''), tables: [], total: 0, log: [], id: baseId('direct', s.id.slice(10)), projectId: s.projectId ?? '', at: s.createdAt, fresh: true })), ...d.secrets.filter(s => s.id.startsWith('cx-base-') && !seen.has(s.id.slice(8))).map((s): Linked => ({ kind: 'cle', ref: s.id.slice(8), name: s.label.replace(/^Base de données, /, ''), tables: [], total: 0, log: [], id: baseId('cle', s.id.slice(8)), projectId: s.projectId ?? '', at: s.createdAt, fresh: true }))]
 }
 export type Table = Base['tables'][number]
 /** Nouvelle lecture : un relevé par jour, trente au plus */

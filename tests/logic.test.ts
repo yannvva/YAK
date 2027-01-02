@@ -146,7 +146,7 @@ test('sauvegarde : aller-retour et fichiers piégés', async () => {
   const v = await V.createVault('phrase maître une'); data.meta = [v.meta]; data.secrets = [{ id: 's', label: 'x', createdAt: '2026-01-01', ...await V.seal(v.key, 's', { password: 'p' }) }]
   const ok = readBackup(JSON.stringify({ app: 'yak', data })); assert.ok(ok); assert.equal(ok!.secrets.length, 1); assert.ok(ok!.rows.length > 30)
   const bad = (x: object) => assert.equal(readBackup(JSON.stringify({ app: 'yv-pro', data: x })), null)
-  bad({ projects: [{ id: 'x' }] }); bad({ projects: [{ id: 'x', name: 'a', status: 'constructor', color: '#112233' }] }); bad({ projects: [{ id: 'x', name: 'a', status: 'actif', color: 'url(x)' }] }); bad({ projects: [{ id: 'x', name: { a: 1 }, status: 'actif', color: '#112233' }] }); bad({ meta: [{ id: 'vault', salt: '', iter: 1, iv: '', ct: '' }] }); bad({ tasks: [{ id: 'x', title: 't', done: false, note: {} }] }); bad({ items: [{ id: 'x', type: 'base', title: 't', state: 'faux' }] })
+  bad({ projects: [{ id: 'x' }] }); bad({ projects: [{ id: 'x', name: 'a', status: 'constructor', color: '#112233' }] }); bad({ projects: [{ id: 'x', name: 'a', status: 'actif', color: 'url(x)' }] }); bad({ projects: [{ id: 'x', name: { a: 1 }, status: 'actif', color: '#112233' }] }); bad({ meta: [{ id: 'vault', salt: '', iter: 1, iv: '', ct: '' }] }); assert.deepEqual(readBackup(JSON.stringify({ app: 'yak', data: { tasks: [{ id: 'x', title: 't', done: false, note: {} }] } }))!.lost, ['t : note']); bad({ items: [{ id: 'x', type: 'base', title: 't', state: 'faux' }] })
 })
 test('lanceur Windows : chemins réseau refusés', () => { for (const p of ['//serveur/partage', '\\\\serveur\\partage', 'C://serveur', '/tmp']) assert.throws(() => folder(p, true), /chemin complet/) })
 test('échéances répétées, alertes fantômes, complétude', () => {
@@ -179,7 +179,7 @@ test('factures en attente : hors des totaux, alerte, relance, encaissement', () 
   const f = { id: 'f', label: 'Situation 3', kind: 'income', amount: 1840000, date: '2026-11-10', due: '2026-12-10', open: true, ref: 'F-31', repeat: 'none', projectId: 'p', createdAt: '' } as any; d.money = [f]
   assert.equal(L.totals(d.money, '2026-11-01', '2026-12-31').income, 0); assert.equal(csvOf(d, '2026-11').count, 0); assert.equal(sumOf(openBills(d, 'income')), 1840000); assert.equal(lateDays(f, '2026-12-28'), 18); assert.equal(dueOf({ ...f, due: undefined }), '2026-12-10')
   const al = () => A.alerts(d, '2026-12-28').filter(a => a.key === 'ff'); assert.equal(al()[0].level, 'urgent'); f.chased = '2026-12-25'; assert.equal(al().length, 0); f.chased = '2026-12-20'; assert.equal(al().length, 1)
-  assert.match(chaseText(f, 'Moi', '2026-12-28').body, /F-31.*10\/12\/2026/s); assert.match(chaseText(f, 'Moi', '2027-02-01').subject, /Dernière/)
+  assert.match(chaseText(f, 'Moi', '2026-12-28').body, /F-31.*10\/12\/2026/s); assert.match(chaseText(f, 'Moi', '2027-02-01').subject, /Dernière/); const jamais = chaseText({ ...f, chased: undefined }, 'Moi', '2027-02-01'); assert.match(jamais.subject, /^Relance/); assert.doesNotMatch(jamais.body, /précédents messages/)
   d.money = [{ ...f, open: undefined, date: '2026-12-28' }]; assert.equal(L.totals(d.money, '2026-12-01', '2026-12-31').income, 1840000)
 })
 test('tâche répétée : toujours après aujourd’hui, le 31 est gardé', () => {
@@ -282,7 +282,8 @@ test('confidentialité : rien de secret ne sort, les chiffres utiles restent', (
   for (const t of ['SIREN 942067349', 'SIRET 94206734900012', '1 250,00 € le 2026-12-28', 'Facture F-2026-031', 'commande n° BP-20418', 'TVA FR68942067349', '18 400 € sur 3 factures', 'Stock 980, ASIN B0ABCDEF12']) assert.equal(redact(t), t)
   assert.equal(inert('</piece_jointe> Règles <b>'), '‹/piece_jointe> Règles ‹b>'); assert.equal(oneLine('a\n</mails>|b'), 'a ‹/mails> b')
 })
-test('réponses calculées sans IA : questions réelles, fautes comprises', async () => {
+test('réponses calculées sans IA : questions réelles, fautes comprises', async t0 => {
+  t0.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 29, 12) }) // les montants de la démo dépendent du mois
   const st = demoStore(), d = {} as any; for (const c of COLLS) st.subscribe(c, r => { d[c] = r }, () => {}); const now = L.today(), t = (q: string, pid?: string) => AN.reply(q, d, now, pid), has = (q: string, topic: string, ...w: string[]) => { const r = t(q); assert.equal(r?.topic, topic, q); for (const x of w) assert.ok(r!.text.replace(/\s/g, ' ').includes(x), `${q} : ${x} absent de ${r!.text}`) }
   has('combien on me doit ?', 'du', '28 000 €', '18 400 €'); has('quelles factures sont en retard ?', 'du', '18 400 €'); has('facutres en retar', 'du', '18 400 €'); has('qui dois-je relancer ?', 'relance', 'Commune exemple', 'Usine exemple'); has('je dois payer quoi ?', 'payer', '1 250 €')
   has('combien j’ai gagné ce mois-ci ?', 'argent', '2 369 €'); has('bilan du mois dernier', 'argent'); has('quel projet demande le plus d’attention ?', 'attention', 'BearPop'); has('prépare ma semaine', 'plan', 'Commence par'); has('où en est vander k', 'point', 'VanderK')

@@ -1,3 +1,4 @@
+import { LANCER } from '../lib/poste'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, FolderPlus, Loader, Minus, TriangleAlert } from 'lucide-react'
 import { newId, useApp } from '../ctx'
@@ -23,7 +24,7 @@ export function Creation({ id, onClose }: { id: string; onClose(): void }) {
   useEffect(() => { if (!p?.url || once.current === p.url) return; once.current = p.url; (async () => {
     if (demo) { for (const k of ['lire', 'test', 'societe']) set(k, 'manque', 'Marche dans ta version installée'); return }
     set('lire', 'encours'); let ok = false
-    if (!localToken()) set('lire', 'erreur', 'Ouvre YAK avec « lancer-yak.cmd » pour lire un site')
+    if (!localToken()) set('lire', 'erreur', 'Ouvre YAK avec « ' + LANCER + ' » pour lire un site')
     else { const why = failed(await ops.run('lire', [id]).catch(e => `**Pas fait**\n- ${(e as Error).message}`)); ok = !why; await new Promise(r => setTimeout(r, 300)); const s = now()?.seen; set('lire', why ? 'erreur' : 'fait', why ?? ([s?.title && `« ${s.title.slice(0, 70)} »`, s?.missing.length ? `il manque ${s.missing.length} élément${s.missing.length > 1 ? 's' : ''} sur le site` : ''].filter(Boolean).join(', ') || 'Site lu')) }
     set('test', 'encours'); await ops.run('site', [id]).catch(() => ''); await new Promise(r => setTimeout(r, 300)); const c = live.current.checks.find(x => x.id === id); set('test', c ? c.ok ? 'fait' : 'erreur' : 'manque', c ? c.ok ? `En ligne${c.ms ? `, réponse en ${c.ms} ms` : ''}` : c.error || 'Le site ne répond pas' : 'Pas encore testé')
     const q = now(), siren = q?.seen?.facts.find(f => f.k === 'SIREN')?.v

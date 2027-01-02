@@ -72,9 +72,9 @@ test('revue : vendredi, une fois par semaine', () => {
   const tasks = [T('a', { done: true, doneAt: '2026-12-31T10:00:00Z' }), T('b', { due: '2026-12-20' }), T('c')], d = D({ tasks }); assert.equal(monday('2027-01-01'), '2026-12-28'); assert.ok(reviewDue(d, '2027-01-01')); assert.ok(!reviewDue(d, now)); assert.ok(!reviewDue({ ...d, items: [I('r', 'revue', { start: '2027-01-01' })] }, '2027-01-02'))
   const r = reviewOf(d, '2027-01-01'); assert.deepEqual([r.done.length, r.late.length], [1, 1])
 })
-test('sauvegarde : règles, propositions, objectifs et temps reviennent ; une écriture piégée est refusée', async () => {
+test('sauvegarde : règles, propositions, objectifs et temps reviennent ; une écriture piégée est retirée', async () => {
   const { readBackup } = await import('../src/lib/backup.ts'), dv = I('d1', 'piece', { pk: 'devis', state: 'accepte', projectId: 'bat', lines: [{ t: 'a', q: 1, u: 'u', p: 100000, v: 20 }] }), t = tick(D({ items: [rule('rg-devis', D()), dv] }), now, at), color = '#112233'
   const make = (items: any[]) => readBackup(JSON.stringify({ app: 'yak', data: { projects: [{ ...P('bat', 'btp', { hour: 3500 }), color }], items, tasks: lockTasks([T('a', { time: [[now, 30]] }), T('b', { needs: ['a'] })]) } }))
   const ok = make([rule('rg-devis', D()), PROC0[0], ...t.ask, I('o', 'objectif', { start: now, end: '2027-03-01', goal: { metric: 'libre', target: 10, base: 0, log: [[now, 2.5]] } }), I('v', 'revue', { state: 'faite', picks: ['a'] })]); assert.ok(ok); assert.equal((ok!.rows.find(r => r[1].id === 'b')![1] as any).wait, undefined)
-  for (const ch of [{ c: 'projects', id: 'bat', part: { url: 'x' } }, { c: 'money', item: { id: 'm' } }, { c: 'tasks', item: { id: 'x', title: { a: 1 }, done: false } }]) assert.equal(make([I('p', 'avis', { state: 'attente', todo: [{ t: 'x', ch: [ch] }] })]), null)
+  for (const ch of [{ c: 'projects', id: 'bat', part: { url: 'x' } }, { c: 'money', item: { id: 'm' } }, { c: 'tasks', item: { id: 'x', title: { a: 1 }, done: false } }]) { const b = make([I('p', 'avis', { state: 'attente', todo: [{ t: 'x', ch: [ch] }] })])!; assert.deepEqual(b.lost, ['p : todo']); assert.equal((b.rows.find(r => r[1].id === 'p')![1] as any).todo, undefined) }
 })

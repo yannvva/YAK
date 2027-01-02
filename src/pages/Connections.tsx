@@ -1,3 +1,4 @@
+import { LANCER } from '../lib/poste'
 import { basesOf } from '../lib/bases'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { BarChart3, BookOpen, Bot, Check, Cpu, Database, ExternalLink, Gauge, GitBranch, HardDrive, KeyRound, MapPin, Link2, Mail, Plus, RefreshCw, Rocket, Search, SearchCheck, ShieldCheck, ShoppingBag, Wifi, type LucideIcon } from 'lucide-react'
@@ -58,7 +59,7 @@ export function MailConnect({ start = '', projectId = '', onClose }: { start?: s
   useEffect(() => { if (err || good) document.getElementById('mc-say')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [err, good])
   const adr = mail.trim().toLowerCase(), p = app ? pass.replace(/\s/g, '') : pass
   const call = (): MailCall => ({ op: 'test', host: v.host.trim(), port: +v.port, user: v.login.trim() || adr, pass: p, ...(v.smtp.trim() && { smtp: v.smtp.trim(), smtpPort: +v.smtpPort, ...(v.other && v.smtpUser.trim() && { smtpUser: v.smtpUser.trim() }), ...(v.other && v.smtpPass && { smtpPass: v.smtpPass }) }) })
-  const why = () => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adr) ? 'Écris ton adresse e-mail en entier' : ms ? 'Utilise le bouton « Se connecter avec Microsoft »' : !pass ? 'Écris le mot de passe' : !v.host.trim() ? 'Écris le serveur de réception IMAP' : demo ? 'Relie tes vraies boîtes dans ta version installée' : !localToken() ? 'Ouvre YAK avec « lancer-yak.cmd » : c’est lui qui parle aux serveurs mail.' : ''
+  const why = () => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adr) ? 'Écris ton adresse e-mail en entier' : ms ? 'Utilise le bouton « Se connecter avec Microsoft »' : !pass ? 'Écris le mot de passe' : !v.host.trim() ? 'Écris le serveur de réception IMAP' : demo ? 'Relie tes vraies boîtes dans ta version installée' : !localToken() ? 'Ouvre YAK avec « ' + LANCER + ' » : c’est lui qui parle aux serveurs mail.' : ''
   async function check(): Promise<boolean> { const w = why(); setGood(''); if (w) { setErr(w); return false } setErr(''); setBusy('Connexion à la boîte…'); try { const r = await local<MailAnswer>('mail', call()); setGood(r.note ?? 'Réception et envoi marchent.'); return true } catch (x) { const m = (x as Error).message; setErr(app && /refus|identif|mot de passe|auth/i.test(m) ? `${app} refuse ce mot de passe. Il faut un mot de passe d’application, pas celui de ton compte.` : m); return false } finally { setBusy('') } }
   /** Compte Google ou Microsoft accepté : la boîte est ouverte pour de vrai, puis gardée */
   async function signed(conn: Conn) {

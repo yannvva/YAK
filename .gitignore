@@ -2,6 +2,7 @@ node_modules
 dist
 dist-demo
 poste
+lanceurs
 .env.local
 *.log
 supabase/a-lancer.sql

@@ -1,3 +1,4 @@
+import { LANCER } from '../lib/poste'
 import { useState } from 'react'
 import { Check, Loader, Monitor, SearchCheck } from 'lucide-react'
 import { useApp } from '../ctx'
@@ -23,7 +24,7 @@ export function Retrouver({ onOpen, onClose }: { /** la suite se passe dans la f
   const { data, demo, vault, save, patch, store, project } = useApp(), [l, setL] = useState<Found[] | null>(null), [no, setNo] = useState<{ name: string; project: string }[]>([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [res, setRes] = useState<Record<string, { ok: boolean; t: string }>>({}), [pick, setPick] = useState<Record<string, string>>({})
   const pid = (x: Found) => pick[x.id] ?? x.project ?? '', need = (x: Found) => x.to === 'stripe' || x.to === 'supabase', had = (x: Found) => hasFound(data, x, pid(x), PRE.find(p => p.name === x.name)?.url, baseUrl)
   async function find() {
-    setErr(''); if (demo) return setErr('La recherche marche dans ta version installée.'); if (!localToken()) return setErr('Ouvre YAK avec « lancer-yak.cmd » : c’est lui qui regarde sur cet ordinateur.'); setBusy('find'); setRes({}); setPick({})
+    setErr(''); if (demo) return setErr('La recherche marche dans ta version installée.'); if (!localToken()) return setErr('Ouvre YAK avec « ' + LANCER + ' » : c’est lui qui regarde sur cet ordinateur.'); setBusy('find'); setRes({}); setPick({})
     try { const r = await local<{ list: Found[]; no: { name: string; project: string }[] }>('compte/trouver', { projects: data.projects.filter(p => p.local).map(p => ({ id: p.id, path: p.local })) }); setL(r.list); setNo(r.no) } catch (e) { setErr((e as Error).message) } finally { setBusy('') }
   }
   async function link(x: Found) {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, Bug, CircleCheck, RefreshCw, TriangleAlert } from 'lucide-react'
 import { newId, useApp } from '../ctx'
 import { AppIcon } from '../parts'
@@ -32,9 +32,9 @@ function Cells({ v }: { v: View }) {
 }
 const Note = ({ v }: { v: View }) => v.score === null ? <span className="pill" title="Relie au moins deux sources pour une note">Pas assez d’infos</span> : <span className={'vscore ' + (v.score >= 80 ? 'good' : v.score >= 50 ? 'mid' : 'bad')} title="100, moins 25 par problème bloquant, 10 par gênant, 4 par mineur"><b>{v.score}</b><small>sur 100</small></span>
 /** Carte 360 d'un projet, sur sa page d'accueil et dans la vue d'ensemble */
-export function Vue360({ p, solo }: { p: Project; solo?: boolean }) {
+export function Vue360({ p, solo, aside }: { p: Project; solo?: boolean; aside?: ReactNode }) {
   const { data, go } = useApp(), v = view(p, data, today())
-  return <section className={solo ? 'card v360 s12' : 'card v360'}><header>{solo ? <h2>En un coup d’œil</h2> : <button className="vname" onClick={() => go('projet/' + p.id)}><AppIcon p={p} size={40} /><span><h2>{p.name}</h2><small>{v.bad.length ? `${v.bad.length} point${v.bad.length > 1 ? 's' : ''} à régler` : 'Rien à régler'}</small></span></button>}<span className="btns">{(!solo || v.score !== null) && <Note v={v} />}</span></header><Cells v={v} />
+  return <section className={solo ? 'card v360 s12' : 'card v360'}><header>{solo ? <h2>En un coup d’œil</h2> : <button className="vname" onClick={() => go('projet/' + p.id)}><AppIcon p={p} size={40} /><span><h2>{p.name}</h2><small>{v.bad.length ? `${v.bad.length} point${v.bad.length > 1 ? 's' : ''} à régler` : 'Rien à régler'}</small></span></button>}<span className="btns">{(!solo || v.score !== null) && <Note v={v} />}</span></header>{aside}<Cells v={v} />
     {!v.bad.length ? <p className="vcalm"><CircleCheck size={17} className="okc" aria-hidden /><span><b>Rien à régler.</b> {v.good.join('. ')}{v.good.length > 0 && '.'}</span></p> : <div className="vsplit"><div><h3><TriangleAlert size={16} className="err" aria-hidden />Ce qui ne va pas</h3>{v.bad.length ? <Troubles p={p} l={v.bad} max={solo ? 6 : 4} /> : <p className="quiet">Rien de repéré.</p>}</div><div><h3><CircleCheck size={16} className="okc" aria-hidden />Ce qui va</h3>{v.good.length ? <ul className="vgood">{v.good.map(x => <li key={x}>{x}</li>)}</ul> : <p className="quiet">Pas encore assez d’informations.</p>}</div></div>}</section>
 }
 export function VuePage() {

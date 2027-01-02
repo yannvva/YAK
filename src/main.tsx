@@ -25,7 +25,8 @@ function Root() {
 if (readTheme() !== 'auto') applyTheme(readTheme())
 applyPalette(readPalette()); applyFond(readFond())
 const demo = __DEMO__ ? demoStore() : null
-if (!__DEMO__ && import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+// L'attente du premier fichier, plus haut, peut finir après l'événement « load » : sans ce contrôle, le mode hors ligne ne s'installait pas
+if (!__DEMO__ && import.meta.env.PROD && 'serviceWorker' in navigator) { const on = () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) }; if (document.readyState === 'complete') on(); else addEventListener('load', on) }
 // En local, le lanceur est déjà lancé avec YAK : il se relie sans code à copier
 if (!__DEMO__ && import.meta.env.DEV) await fetch('/__yak/lanceur').then(r => r.json()).then(j => { if (j.token) saveLocalToken(j.token) }).catch(() => {})
 const box = document.getElementById('root')! as HTMLElement & { __racine?: ReturnType<typeof createRoot> }

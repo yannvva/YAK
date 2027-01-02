@@ -1,3 +1,4 @@
+import { LANCER } from '../lib/poste'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Search, AtSign, CalendarPlus, Check, CircleCheck, Copy, ExternalLink, Megaphone, Minus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { newId, useApp } from '../ctx'
@@ -30,7 +31,7 @@ export function PostForm({ item, preset, nets, onClose }: { item?: Item; preset?
   const step = (k: string, t: string, s: Step['s'], n?: string) => live.current && setSteps(l => l.some(x => x.k === k) ? l.map(x => x.k === k ? { k, t, s, n } : x) : [...l, { k, t, s, n }])
   /** Cherche dès que le sujet est écrit : gratuit, sans IA, et seuls les mots du sujet partent */
   async function find(t = v.title.trim()): Promise<Source[]> {
-    if (!net) { step('web', 'Recherche sur Internet', 'passe', demo ? 'Marche dans ta version installée' : !webOn() ? 'Coupée dans Connexions' : 'Ouvre YAK avec lancer-yak.cmd'); return [] }
+    if (!net) { step('web', 'Recherche sur Internet', 'passe', demo ? 'Marche dans ta version installée' : !webOn() ? 'Coupée dans Connexions' : 'Ouvre YAK avec ' + LANCER + ''); return [] }
     if (topic.current === t && src.length) return src; topic.current = t; setSrc([]); setOff([]); setSteps([]); const old = SEEN.get(t); if (old) { setSrc(old); step('web', 'Recherche sur Internet', 'ok', `${old.length} pages`); return old }
     step('web', 'Recherche sur Internet', 'cours')
     const r = await Promise.allSettled(queriesFor(redact(t)).map(searchWeb)), raw = r.flatMap(x => x.status === 'fulfilled' ? [x.value] : []); if (topic.current !== t) return []

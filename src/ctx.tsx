@@ -1,10 +1,12 @@
+import type { Place } from './types'
+import { sameSlow } from './lib/monitor'
 import { lockTasks, unlockPart } from './lib/enchaine'
 import { whereIs } from './lib/where'
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Splash } from './pages/Idle'
 import { safeUrl, today } from './lib/logic'
 import { buyMove } from './lib/amazon'
-import { iconDue, readIcon } from './lib/icone'
+import { iconDue, localIcon, readIcon } from './lib/icone'
 import { local, localToken } from './lib/local'
 import { record } from '../commun/record.js'
 import { asMember, expired, ownOnly, pagesFor, rubOf, type Right, type Rub, type Share, type TeamState } from './lib/team'
@@ -30,7 +32,7 @@ type Ctx = {
   pay: object | null; setPay(p: object | null): void
   remove(items: [Coll, string][], msg?: string): void
   /** Pièce donnée à un agent, brouillon de mail, menu Créer */ attach: Attach | null; setAttach(a: Attach | null): void; draft: Draft | null; setDraft(d: Draft | null): void; creating: string | null; setCreating(p: string | null): void
-  /** Teste si les sites répondent à ce navigateur */ testSites(ids?: string[]): Promise<void>; testing: string[]; online: boolean; /** changements gardés sur l'appareil, pas encore envoyés */ waiting: number
+  /** Teste si les sites répondent à ce navigateur */ testSites(ids?: string[]): Promise<void>; testing: string[]; /** Diagnostic complet, à la demande : le veilleur en refait un par jour */ auditSites(ids: string[]): Promise<void>; auditing: string[]; /** veilleur de cet ordinateur : il teste même quand aucune page n'est ouverte */ guard: Veille | null; /** projets de cet ordinateur */ locals: Place[]; /** relit un projet local sans rien annoncer */ readLocal(id: string): Promise<Place[] | undefined>; setGuard(x: { notify?: boolean; startup?: boolean }): Promise<void>; online: boolean; /** changements gardés sur l'appareil, pas encore envoyés */ waiting: number
   toast(msg: string, bad?: boolean, undo?: () => void, see?: () => void): void
   project(id?: string): Project | undefined
   vault: CryptoKey | null; setVault(k: CryptoKey | null): void
@@ -52,6 +54,7 @@ const nameOf = (x: any): string => x.title ?? x.label ?? x.name ?? x.address ?? 
 const LOGGED: Coll[] = ['projects', 'tasks', 'deadlines', 'money', 'docs', 'contacts', 'mailboxes', 'items', 'secrets', 'notes']
 const KEEP = 200
 const RECHECK = 15 * 60_000
+export type Veille = { notify: boolean; /** démarre avec la session ; null si cet ordinateur ne le permet pas */ startup: boolean | null }
 /** Délai de fermeture du coffre, choisi par la personne */
 export const LOCKS: Record<string, string> = { 5: '5 minutes', 15: '15 minutes', 60: '1 heure', 480: '8 heures' }
 export const lockAfter = () => { try { const v = localStorage.getItem('yak-verrou') ?? '5'; return v in LOCKS ? v : '5' } catch { return '5' } }
@@ -66,10 +69,10 @@ export class Guard extends Component<{ children: ReactNode }, { e: Error | null 
   render() { return this.state.e ? <div className="gate"><h1>Cette page n’a pas pu s’afficher</h1><p>Tes données ne sont pas touchées. Détail : {this.state.e.message}</p><div className="btns"><button className="btn" onClick={() => { history.replaceState(null, '', '#dashboard'); location.reload() }}>Revenir au Dashboard</button><button className="btn ghost" onClick={() => { history.replaceState(null, '', '#reglages-sauvegarde'); location.reload() }}>Ouvrir la sauvegarde</button></div></div> : this.props.children }
 }
 export function AppProvider({ store, demo, children }: { store: Store; demo: boolean; children: ReactNode }) {
-  const [team, setTeam] = useState<TeamState | null>(null), [view, setView] = useState<View | null>(null), [raw0, setData] = useState<Data>(EMPTY), [seen, setSeen] = useState<Record<string, Check>>(() => { try { return JSON.parse(localStorage.getItem('yvpro-tests') ?? '{}') } catch { return {} } }), [testing, setTesting] = useState<string[]>([]), [online, setOnline] = useState(navigator.onLine), [waiting, setWaiting] = useState(0)
+  const [team, setTeam] = useState<TeamState | null>(null), [view, setView] = useState<View | null>(null), [raw0, setData] = useState<Data>(EMPTY), [seen, setSeen] = useState<Record<string, Check>>(() => { try { return JSON.parse(localStorage.getItem('yvpro-tests') ?? '{}') } catch { return {} } }), [testing, setTesting] = useState<string[]>([]), [auditing, setAuditing] = useState<string[]>([]), [guard, setGuard0] = useState<Veille | null>(null), [locals, setLocals] = useState<Place[]>([]), [online, setOnline] = useState(navigator.onLine), [waiting, setWaiting] = useState(0)
   // Sans fonction de surveillance, le test fait par ce navigateur sert d'état du site
   useEffect(() => store.team?.subscribe(setTeam), [store])
-  const full = useMemo<Data>(() => { const raw = { ...raw0, tasks: lockTasks(raw0.tasks) }, have = new Set(raw.checks.filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === safeUrl(c.url))).map(c => c.id)), more = Object.values(seen).filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === c.url) && !have.has(c.id)); return more.length ? { ...raw, checks: [...raw.checks.filter(c => !more.some(m => m.id === c.id)), ...more] } : raw }, [raw0, seen]), raw = raw0
+  const full = useMemo<Data>(() => { const raw = { ...raw0, tasks: lockTasks(raw0.tasks) }, have = new Set(raw.checks.filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === safeUrl(c.url))).map(c => c.id)), more = Object.values(seen).filter(c => raw.projects.some(p => p.id === c.id && safeUrl(p.url) === c.url) && !have.has(c.id)); const list = raw.checks.map(c => { const a = seen[c.id]; return a?.audit && safeUrl(a.url) === safeUrl(c.url) && a.audit.at > (c.audit?.at ?? '') ? { ...c, audit: a.audit } : c }); return { ...raw, checks: [...list.filter(c => !more.some(m => m.id === c.id)), ...more] } }, [raw0, seen]), raw = raw0
   const got = useMemo(() => new Map((team?.shares ?? []).filter(s => s.ownerId !== team!.me.id && s.state === 'accepte' && !expired(s, today())).map(s => [s.projectId, s])), [team])
   const data = useMemo(() => view ? asMember(full, view.projectId, view.parts) : full, [full, view]), own = useMemo(() => ownOnly(data, new Set([...got.keys(), ...data.projects.filter(p => p.by).map(p => p.id)])), [data, got])
   const [ready, setReady] = useState<Set<Coll>>(new Set())
@@ -125,28 +128,60 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
   useEffect(() => store.pending?.subscribe((n, lost) => { setWaiting(n); if (lost) toast(lost, true) }), [store, toast])
   const memory = useRef(seen); memory.current = seen
   const sites = useRef<Project[]>([]); sites.current = raw.projects
+  const seeded = useRef(false), took = useRef(0)
+  /** Donne au veilleur la liste des sites et reçoit ses relevés. Rend faux s'il n'est pas là. */
+  const sync = useCallback(async (more: { test?: string[]; notify?: boolean; startup?: boolean } = {}): Promise<{ offline: boolean; checks: Check[]; locals: Place[] } | null> => {
+    if (demo || !localToken()) return null
+    const l = sites.current.flatMap(p => { const url = safeUrl(p.url); return url && !p.by && (p.status !== 'pause' || more.test?.includes(p.id)) ? [{ id: p.id, name: p.name, url, watch: p.watch, maint: p.maint }] : [] }), places = sites.current.flatMap(p => p.local && !p.by && (p.status !== 'pause' || more.test?.includes(p.id)) ? [{ id: p.id, name: p.name, path: p.local, url: p.localUrl, maint: p.maint }] : []); if (!l.length && !places.length) return null
+    let r: { checks: Check[]; locals: Place[]; offline: boolean } & Veille; try { r = await local('veille', { sites: l, places, ...(!seeded.current && { seed: Object.values(memory.current) }), ...more }) } catch (e) { if (more.startup !== undefined) throw e; return null }
+    seeded.current = true; took.current = Date.now(); setGuard0(g => g && g.notify === r.notify && g.startup === r.startup ? g : { notify: r.notify, startup: r.startup })
+    setLocals(o => JSON.stringify(o) === JSON.stringify(r.locals) ? o : r.locals)
+    setSeen(s => r.checks.some(c => s[c.id]?.checkedAt !== c.checkedAt || s[c.id]?.audit?.at !== c.audit?.at) ? { ...s, ...Object.fromEntries(r.checks.map(c => [c.id, c])) } : s); return r
+  }, [demo])
+  const readLocal = useCallback(async (id: string) => (await sync({ test: [id] }))?.locals, [sync])
+  const setGuard = useCallback(async (x: { notify?: boolean; startup?: boolean }) => { if (!await sync(x)) throw new Error('Le veilleur ne répond pas : relance YAK avec le fichier de démarrage') }, [sync])
   const testSites = useCallback(async (ids?: string[]) => {
     if (demo) { toast('La vérification marche dans ta version installée, pas dans cette démonstration'); return }
     // Une page en https ne peut pas tester un site en http ; en pause, on ne teste pas tout seul
     const l = sites.current.filter(p => ids ? ids.includes(p.id) : p.status !== 'pause').flatMap(p => { const url = safeUrl(p.url); return url && (url.startsWith('https:') || location.protocol === 'http:') ? [{ id: p.id, url }] : [] })
+    const near = ids?.length ? sites.current.filter(p => ids.includes(p.id) && p.local && !safeUrl(p.url)) : []
+    if (near.length && near.length === ids!.length) { setTesting(ids!); const by = await sync({ test: ids }); setTesting([]); return toast(by ? 'Projet local relu' : 'Le veilleur ne répond pas : relance YAK avec le fichier de démarrage', !by) }
     if (!l.length || !navigator.onLine) return
+    if (ids) setTesting(l.map(p => p.id)); const by = await sync(ids && { test: ids }); if (by) {
+      setTesting([]); if (!ids) return; const r = by.checks.filter(c => ids.includes(c.id)), n = r.filter(c => c.ok).length
+      return toast(by.offline ? 'Aucun site ne répond : vérifie ta connexion' : r.length === 1 ? n ? 'Le site répond' : 'Le site ne répond pas' : `${n} site${n > 1 ? 's' : ''} sur ${r.length} ${n > 1 ? 'répondent' : 'répond'}`, by.offline || n < r.length)
+    }
     setTesting(l.map(p => p.id))
     const res = await Promise.all(l.map(async (p): Promise<Check> => { const was = memory.current[p.id], pr = sites.current.find(x => x.id === p.id)
       // Le lanceur fait un vrai test, comme un visiteur : code de réponse, pages suivies, certificat et domaine
-      if (localToken()) try { const same = was?.url === p.url ? was : undefined, slow = !same?.slowAt || Date.now() - +new Date(same.slowAt) > (same.domainExpires ? 864e5 : 36e5), r = await local<{ ok: boolean; status?: number; ms?: number; error?: string; pages: NonNullable<Check['pages']>; ssl?: string; dom?: string }>('check', { url: p.url, watch: pr?.watch ?? [], slow }), at = new Date().toISOString(); return { ...p, ok: r.ok, status: r.status ?? undefined, ms: r.ms ?? undefined, error: r.error ?? undefined, pages: r.pages, sslExpires: r.ssl ?? same?.sslExpires ?? null, domainExpires: r.dom ?? same?.domainExpires ?? null, slowAt: slow ? at : same?.slowAt, checkedAt: at, real: true } satisfies Check } catch { /* lanceur absent : test simple par le navigateur */ }
+      if (localToken()) try { const same = was?.url === p.url ? was : undefined, slow = !same?.slowAt || same.registrar === undefined || Date.now() - +new Date(same.slowAt) > (same.domainExpires ? 864e5 : 36e5), r = await local<{ ok: boolean; status?: number; ms?: number; error?: string; pages: NonNullable<Check['pages']>; ssl?: string; dom?: string; registrar?: string; time?: Check['time'] }>('check', { url: p.url, watch: pr?.watch ?? [], slow }), at = new Date().toISOString(); return { ...p, ok: r.ok, status: r.status ?? undefined, ms: r.ms ?? undefined, error: r.error ?? undefined, pages: r.pages, sslExpires: r.ssl ?? same?.sslExpires ?? null, domainExpires: r.dom ?? same?.domainExpires ?? null, registrar: r.registrar ?? same?.registrar ?? null, time: r.time, slowAt: slow ? at : same?.slowAt, checkedAt: at, real: true } satisfies Check } catch { /* lanceur absent : test simple par le navigateur */ }
       const t0 = performance.now(); let ok = true; try { await fetch(p.url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(12_000) }) } catch { ok = false } return { ...p, ok, ms: Math.round(performance.now() - t0), checkedAt: new Date().toISOString(), local: true } satisfies Check }))
     setTesting([])
     // Tout échoue d'un coup : c'est la connexion, pas les sites
     if (res.length > 1 && res.every(c => !c.ok)) { if (ids || !navigator.onLine) toast('Aucun site ne répond : vérifie ta connexion', true); return }
     if (ids) { const n = res.filter(c => c.ok).length; toast(res.length === 1 ? n ? 'Le site répond' : 'Le site ne répond pas à ton navigateur' : `${n} site${n > 1 ? 's' : ''} sur ${res.length} ${n > 1 ? 'répondent' : 'répond'}`, n < res.length) }
+    const net = sameSlow(res.filter(c => c.ok).map(c => ({ c: memory.current[c.id], ms: c.ms })))
     // Une alerte sur l'ordinateur à l'ouverture et à la fin d'un incident, si tu l'as demandé
-    if (!ids) for (const c of res) { const pr = sites.current.find(p => p.id === c.id), x = record(memory.current[c.id]?.url === c.url ? memory.current[c.id] : null, { ok: c.ok, ms: c.ms, error: c.error ?? 'Pas de réponse', pages: c.ok ? c.pages : undefined }, c.checkedAt, { day: today(), quiet: (pr?.maint ?? '') > c.checkedAt }); if (pr) { x.opened.forEach(i => ring(`${pr.name} : ${i.kind === 'panne' ? 'site en panne' : i.kind === 'lent' ? 'site lent' : 'page à vérifier'}`, i.why, c.id)); x.closed.forEach(i => ring(`${pr.name} : c’est réglé`, i.kind === 'panne' ? 'Le site répond de nouveau' : 'Incident terminé', c.id)) } }
-    setSeen(s => ({ ...s, ...Object.fromEntries(res.map(c => { const { opened: _o, closed: _c, ...mem } = record(s[c.id]?.url === c.url ? s[c.id] : null, { ok: c.ok, ms: c.ms, error: c.error ?? 'Pas de réponse à ton navigateur', pages: c.ok ? c.pages : undefined }, c.checkedAt, { day: today(), quiet: (sites.current.find(p => p.id === c.id)?.maint ?? '') > c.checkedAt }); return [c.id, { ...c, ...mem }] })) }))
-  }, [demo, toast])
+    if (!ids) for (const c of res) { const pr = sites.current.find(p => p.id === c.id), x = record(memory.current[c.id]?.url === c.url ? memory.current[c.id] : null, { ok: c.ok, net, ms: c.ms, error: c.error ?? 'Pas de réponse', pages: c.ok ? c.pages : undefined }, c.checkedAt, { day: today(), quiet: (pr?.maint ?? '') > c.checkedAt }); if (pr) { x.opened.forEach(i => ring(`${pr.name} : ${i.kind === 'panne' ? 'site en panne' : i.kind === 'lent' ? 'site lent' : 'page à vérifier'}`, i.why, c.id)); x.closed.forEach(i => ring(`${pr.name} : c’est réglé`, i.kind === 'panne' ? 'Le site répond de nouveau' : 'Incident terminé', c.id)) } }
+    setSeen(s => ({ ...s, ...Object.fromEntries(res.map(c => { const { opened: _o, closed: _c, ...mem } = record(s[c.id]?.url === c.url ? s[c.id] : null, { ok: c.ok, net, ms: c.ms, error: c.error ?? 'Pas de réponse à ton navigateur', pages: c.ok ? c.pages : undefined }, c.checkedAt, { day: today(), quiet: (sites.current.find(p => p.id === c.id)?.maint ?? '') > c.checkedAt }); return [c.id, { ...c, ...(s[c.id]?.url === c.url && s[c.id].audit && { audit: s[c.id].audit }), ...mem }] })) }))
+  }, [demo, toast, sync])
+  const inAudit = useRef(false)
+  const auditSites = useCallback(async (ids: string[]) => {
+    if (demo) { if (ids) toast('Le diagnostic marche dans ta version installée'); return }
+    if (!localToken()) { if (ids) toast('Ouvre YAK avec le fichier de démarrage : c’est lui qui lit tes sites', true); return }
+    if (inAudit.current) { if (ids) toast('Un diagnostic est déjà en cours'); return }
+    const l = sites.current.filter(p => { return !!safeUrl(p.url) && ids.includes(p.id) }); if (!l.length || !navigator.onLine) return
+    await sync(); inAudit.current = true; setAuditing(l.map(p => p.id)); const no: string[] = []
+    // Un site après l'autre : le diagnostic ne doit pas fausser les temps de réponse
+    try { for (const p of l) { const url = safeUrl(p.url)!; try { const a = await local<NonNullable<Check['audit']>>('diagnostic', { id: p.id }); setSeen(s => s[p.id]?.url === url ? { ...s, [p.id]: { ...s[p.id], audit: a } } : s[p.id] ? s : { ...s, [p.id]: { id: p.id, url, ok: true, checkedAt: a.at, real: true, audit: a } }) } catch (e) { no.push(`${p.name} : ${(e as Error).message}`) } setAuditing(x => x.filter(i => i !== p.id)) } } finally { inAudit.current = false; setAuditing([]) }
+    toast(no.length ? no.join(' ; ').slice(0, 220) : l.length > 1 ? `${l.length} sites diagnostiqués` : 'Diagnostic terminé', no.length > 0)
+  }, [demo, toast, sync])
   const loaded = ready.size === COLLS.length, auto = !demo && loaded && raw.projects.length > 0
   // La corbeille se vide seule au bout de 30 jours
   useEffect(() => { if (!loaded) return; const lim = new Date(Date.now() - 30 * 864e5).toISOString(), l = raw.trash.filter(x => x.at < lim); if (l.length) store.remove(l.map(x => ['trash', x.id])).catch(() => {}) }, [loaded])
-  useEffect(() => { if (!auto) return; const go = () => { if (document.visibilityState === 'visible') testSites() }; go(); const i = setInterval(go, RECHECK); return () => clearInterval(i) }, [auto, testSites])
+  // Le veilleur répond vite et fait les tests lui-même : la page relit son carnet. Sans lui, elle teste toutes les 15 minutes.
+  const tested = useRef(0)
+  useEffect(() => { if (!auto) return; const go = () => { if (document.visibilityState !== 'visible') return; if (Date.now() - took.current < 2 * 60_000) void sync(); else if (Date.now() - tested.current > RECHECK - 5000) { tested.current = Date.now(); void testSites() } }; go(); const soon = setTimeout(go, 12_000), i = setInterval(go, 30_000); document.addEventListener('visibilitychange', go); return () => { clearTimeout(soon); clearInterval(i); document.removeEventListener('visibilitychange', go) } }, [auto, testSites, sync])
 
   // Chaque projet prend l'icône de son site, une fois, puis se met à jour si le site change de logo
   const tried = useRef(new Map<string, number>())
@@ -155,9 +190,12 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
     void (async () => { for (const p of sites.current.filter(p => iconDue(p) && !got.has(p.id))) {
       const k = p.id + safeUrl(p.url); if (stop || !navigator.onLine) return; if (Date.now() - (tried.current.get(k) ?? 0) < 6 * 36e5) continue; tried.current.set(k, Date.now())
       try { const icon = await readIcon(p.url!), now = sites.current.find(x => x.id === p.id); if (now && safeUrl(now.url) === icon.of) await store.save('projects', { ...now, icon }) } catch { /* site muet ou sans icône : le symbole du projet reste */ }
-    } })()
+    }
+      // Sans site : le logo vient du dossier de l'ordinateur, et suit le fichier s'il change
+      for (const p of sites.current.filter(p => p.local && !p.by && !p.logo && !safeUrl(p.url) && (!p.icon || p.icon.of.startsWith('local:')))) { if (stop) return; const k = p.id + p.local; if (Date.now() - (tried.current.get(k) ?? 0) < 36e5) continue; tried.current.set(k, Date.now()); try { const icon = await localIcon(p.local!, p.icon?.of), now = sites.current.find(x => x.id === p.id); if (icon && now && !now.logo) await store.save('projects', { ...now, icon }) } catch { /* pas de logo dans ce dossier */ } }
+    })()
     return () => { stop = true }
-  }, [auto, raw.projects.map(p => p.id + p.url).join()])
+  }, [auto, raw.projects.map(p => p.id + p.url + p.local).join()])
 
   const value = useMemo<Ctx>(() => {
     const fail = (e: Error) => toast(`Non enregistré : ${(e as { code?: string }).code ?? e.message}`, true)
@@ -199,7 +237,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
       go: goTo,
       save(c, item, msg) { apply([{ c, item } as unknown as Change], msg) },
       patch(c, id, part, msg) { apply([{ c, id, part } as unknown as Change], msg) },
-      testSites, testing, online, waiting,
+      testSites, testing, auditSites, auditing, guard, setGuard, locals, readLocal, online, waiting,
       attach, setAttach, draft, setDraft, creating, setCreating, pay, setPay, metaSure, secret, setSecret,
       remove(first, msg) {
         // Les messages d'une tâche partent avec elle ; dans un dossier reçu, seulement les miens
@@ -223,7 +261,7 @@ export function AppProvider({ store, demo, children }: { store: Store; demo: boo
       },
       project: id => data.projects.find(p => p.id === id),
     }
-  }, [data, own, team, view, got, store, demo, route, toast, vault, pay, attach, draft, creating, metaSure, secret, testSites, testing, online, waiting])
+  }, [data, own, team, view, got, store, demo, route, toast, vault, pay, attach, draft, creating, metaSure, secret, testSites, testing, auditSites, auditing, guard, setGuard, locals, readLocal, online, waiting])
 
   if (error) return <div className="gate"><h1>Lecture impossible</h1><p>{error}</p><button className="btn" onClick={() => location.reload()}>Réessayer</button></div>
   if (!loaded) return <Splash />

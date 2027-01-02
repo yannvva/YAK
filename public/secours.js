@@ -4,7 +4,7 @@
   function say(t) { var p = document.querySelector('#root > .splash p'); if (p) p.textContent = t }
   function retry() {
     if (!stuck()) return
-    n++; say(n < 4 ? 'YAK redémarre, un instant…' : home ? 'YAK est arrêté sur cet ordinateur. Double-clique sur lancer-yak.cmd, la page s’ouvrira toute seule.' : 'Connexion difficile. Je réessaie tout seul.')
+    n++; say(n < 4 ? 'YAK redémarre, un instant…' : home ? 'YAK est arrêté sur cet ordinateur. Double-clique sur ' + (/mac/i.test(navigator.userAgent) ? 'lancer-yak.command' : 'lancer-yak.cmd') + ', la page s’ouvrira toute seule.' : 'Connexion difficile. Je réessaie tout seul.')
     fetch(location.pathname, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; var k = 'yak-secours', t = Number(sessionStorage.getItem(k) || 0); if (Date.now() - t < 8000) return setTimeout(retry, 4000); sessionStorage.setItem(k, String(Date.now())); location.reload() }).catch(function () { setTimeout(retry, 2500) })
   }
   // Un fichier de démarrage manquant se voit tout de suite ; sinon on laisse douze secondes

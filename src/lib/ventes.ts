@@ -1,7 +1,7 @@
 import type { Money } from '../types.ts'
 import { monthRange } from './logic.ts'
 import { fold } from './quick.ts'
-import { stripeGet, StripeError } from './stripe.ts'
+import { isLive, stripeGet, StripeError } from './stripe.ts'
 
 /** Un paiement Stripe avec ce qui a vraiment été vendu. Montants en centimes d'euro, remboursements déduits. */
 export type Pay = { id: string; date: string; title: string; items: { t: string; q: number; amount: number }[]; who?: string; ref?: string; amount: number; refunded: number; fee?: number; vat?: number; /** autre devise, sans montant en euros connu */ foreign?: string }
@@ -27,7 +27,7 @@ export async function readPays(key: string, from: string, to: string, f: typeof 
   for (const x of invoices) for (const k of [id(x.charge), id(x.payment_intent)]) if (k) invOf.set(k, x)
   for (const l of links) { const x = byInv.get(id(l.invoice)!); if (x) for (const k of [id(l.payment?.payment_intent), id(l.payment?.charge)]) if (k) invOf.set(k, x) }
   for (const d of disputes) if (d.status === 'lost' && id(d.charge)) lost.set(id(d.charge)!, (lost.get(id(d.charge)!) ?? 0) + d.amount)
-  const live = /_live_/.test(key), list = charges.data.filter(c => c.status === 'succeeded' && c.captured !== false).map((c): Pay => {
+  const live = isLive(key), list = charges.data.filter(c => c.status === 'succeeded' && c.captured !== false).map((c): Pay => {
     const pi = id(c.payment_intent), inv = (pi && invOf.get(pi)) || invOf.get(c.id) || (id(c.invoice) && byInv.get(id(c.invoice)!)), ses = pi && byPi.get(pi), bt = typeof c.balance_transaction === 'object' && c.balance_transaction || undefined
     const items = ((ses?.line_items?.data ?? inv?.lines?.data ?? []) as any[]).map(l => ({ t: cleanTitle(l.description ?? l.price?.product?.name), q: l.quantity ?? 1, amount: l.amount_total ?? l.amount ?? 0 })).filter(x => x.t), rate = c.currency === 'eur' ? 1 : bt?.currency === 'eur' && c.amount ? bt.amount / c.amount : 0
     const total = ses?.amount_total ?? inv?.total ?? 0, tax = ses?.total_details?.amount_tax ?? inv?.tax ?? (inv?.total_taxes ?? inv?.total_tax_amounts)?.reduce((s: number, x: any) => s + (x.amount ?? 0), 0) ?? 0, pc = tax > 0 && total > tax ? Math.round(tax / (total - tax) * 1000) / 10 : undefined, back = (c.amount_refunded ?? 0) + (lost.get(c.id) ?? 0), order = c.metadata?.order_id ?? c.metadata?.order_number ?? c.metadata?.order

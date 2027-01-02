@@ -1,3 +1,5 @@
+import { findings } from './suivi.ts'
+import { auditOf } from './monitor.ts'
 import { behind } from './social.ts'
 import { NETS, type Data, type Item, type Page, type Project } from '../types.ts'
 import { addDays, addMonths, ago, daysBetween, checklist, events, hostOf, missing, safeUrl } from './logic.ts'
@@ -41,6 +43,7 @@ function findAlerts(d: Data, now: string): Alert[] {
     for (const w of c?.pages ?? []) if (!calm && !w.ok && p.watch?.some(x => x.url === w.url)) add('urgent', 'pg' + w.url, p.id, 'site', `Page à vérifier : ${w.url.replace(/^https?:\/\/[^/]+/, '') || '/'}${w.why ? `, ${w.why}` : ''}`)
     if (c?.sslExpires && daysBetween(now, c.sslExpires.slice(0, 10)) < 14) add('urgent', 'ssl' + p.id, p.id, 'site', 'Le certificat du site expire bientôt', { date: c.sslExpires.slice(0, 10) })
     if (c?.domainExpires && daysBetween(now, c.domainExpires.slice(0, 10)) < 30) add(daysBetween(now, c.domainExpires.slice(0, 10)) < 10 ? 'urgent' : 'soon', 'dom' + p.id, p.id, 'site', `Le nom de domaine ${hostOf(c.url)} expire bientôt`, { date: c.domainExpires.slice(0, 10) })
+    for (const x of auditOf(c, p)) if (x.l === 'bad' && !x.pass) add(['fuite', 'index', 'cert'].includes(x.id) ? 'urgent' : 'soon', `au${x.id}${p.id}`, p.id, 'site', `${hostOf(c!.url)} : ${x.t[0].toLowerCase()}${x.t.slice(1)}`)
     if (g?.github && g.github.repo.toLowerCase() === parseRepo(p.repo)?.toLowerCase()) {
       const r = g.github
       if (['failure', 'timed_out', 'startup_failure'].includes(r.run?.result ?? '')) add('urgent', 'ci' + p.id, p.id, 'code', `Tests en échec sur ${r.run!.branch}, ${ago(r.run!.at)}`)
@@ -51,6 +54,7 @@ function findAlerts(d: Data, now: string): Alert[] {
     if (g?.error) add('soon', 'ge' + p.id, p.id, 'code', g.error)
     if (sb && !sb.ok) add('urgent', 'sb' + p.id, p.id, 'infra', 'Supabase ne répond pas')
     for (const s of d.sync) if (s.base && s.projectId === p.id) { const open = s.base.tables.filter(t => t.open).length; if (s.error) add('soon', 'dbe' + s.id, p.id, 'base', `La base ${s.base.name} n’a pas pu être lue`); else if (open) add('soon', 'dbo' + s.id, p.id, 'base', `${open} table${open > 1 ? 's' : ''} sans règle d’accès dans ${s.base.name}`) }
+    for (const s of d.sync) if (s.base?.flow && s.projectId === p.id && Date.now() - Date.parse(s.base.flow.at) < 3 * 864e5) { for (const f of findings(s.base.flow)) if (f.l === 'warn') add('soon', `fl${s.id}${f.t.replace(/[\d\s.,%+-]+/g, '')}`, p.id, /erreur/.test(f.t) ? 'bugs' : 'base', f.t); for (const a of s.base.still?.l ?? []) if (a.s !== 'retard') add('soon', `au${s.id}${a.name}`, p.id, 'base', a.s === 'manque' ? `${a.name} n’a pas réagi à son déclencheur` : `${a.name} est programmée, mais son fichier a disparu`) }
     if (mt) add('soon', 'mt' + p.id, p.id, 'contacts', `${mt} mail${mt > 1 ? 's' : ''} important${mt > 1 ? 's' : ''} à traiter`)
     if (ml > mt) add('info', 'ml' + p.id, p.id, 'contacts', `${ml - mt} autre${ml - mt > 1 ? 's' : ''} message${ml - mt > 1 ? 's' : ''} non lu${ml - mt > 1 ? 's' : ''}`)
     const st = d.sync.find(x => x.id === 'st-' + p.id)
@@ -62,7 +66,7 @@ function findAlerts(d: Data, now: string): Alert[] {
     if (m && !p.by) add('info', 'mi' + p.id, p.id, 'apercu', `Dossier à compléter : ${m} point${m > 1 ? 's' : ''}`)
   }
   for (const i of d.items) if (isLow(i) && !idle.has(i.projectId ?? '')) add(i.stock === 0 ? 'urgent' : 'soon', 'st' + i.id, i.projectId, 'produits', i.stock ? `Stock bas : ${i.title} (${i.stock})` : `Rupture de stock : ${i.title}`)
-  for (const p of d.projects) if (p.status !== 'pause') { const l = d.items.filter(i => i.type === 'bug' && i.projectId === p.id && i.state !== 'corrige'), hard = l.filter(i => i.level === 'haut'); for (const i of hard) add('urgent', 'bg' + i.id, p.id, 'bugs', `Bug bloquant : ${i.title}`); if (l.length > hard.length) add('info', 'bn' + p.id, p.id, 'bugs', `${l.length - hard.length} bug${l.length - hard.length > 1 ? 's' : ''} à corriger`) }
+  for (const p of d.projects) if (p.status !== 'pause') { const l = d.items.filter(i => i.type === 'bug' && i.projectId === p.id && i.state !== 'corrige'), hard = l.filter(i => i.level === 'haut'); if (hard.length > 2) add('urgent', 'bz' + p.id, p.id, 'bugs', `${hard.length} bugs bloquants : ${hard.slice(0, 2).map(i => i.title.charAt(0).toLowerCase() + i.title.slice(1)).join(', ')}…`); else for (const i of hard) add('urgent', 'bg' + i.id, p.id, 'bugs', `Bug bloquant : ${i.title}`); if (l.length > hard.length) add('info', 'bn' + p.id, p.id, 'bugs', `${l.length - hard.length} bug${l.length - hard.length > 1 ? 's' : ''} à corriger`) }
   for (const i of d.items) if (i.type === 'offre' && d.projects.find(p => p.id === i.projectId)?.status !== 'pause') for (const f of flags(i, d.items)) add(f.level, f.key + i.id, i.projectId, 'amazon', f.text)
   for (const i of d.items) if (i.type === 'reseau' && d.projects.some(p => p.id === i.projectId && p.status !== 'pause')) { const b = behind(i, now); if (b !== null && b > 0) add('info', 'rs' + i.id, i.projectId, 'reseaux', `${NETS[i.net ?? '']?.[0] ?? 'Réseau'} : rien publié depuis ${daysBetween(i.last!, now)} jours`) }
   // Une alerte déjà transformée en tâche n'apparaît qu'une fois

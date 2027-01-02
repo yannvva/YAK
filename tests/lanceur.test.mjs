@@ -25,7 +25,8 @@ test('lanceur : sécurité, démarrage, arrêt', async () => {
     assert.equal((await info(dir)).run.running, false)
   } finally { stopAll(); s.close() }
 })
-import { page } from '../lanceur/lanceur.mjs'
+import { page, site } from '../lanceur/lanceur.mjs'
+import { privateIp } from '../commun/check.js'
 import * as L from '../lanceur/lire.mjs'
 const net = pages => async u => { const b = pages[u] ?? (u.endsWith('/robots.txt') ? '' : null); return b === null ? new Response('', { status: 404 }) : new Response(typeof b === 'string' ? b : b.body, { headers: { 'content-type': b.type ?? (u.endsWith('robots.txt') ? 'text/plain' : 'text/html; charset=utf-8') } }) }, pub = async () => [{ address: '93.184.216.34' }]
 test('collecte : fiches, cartes, calendrier et page suivante', async () => {
@@ -46,8 +47,8 @@ test('service prêt : réglages publics seulement, dossier fermé, autre site re
   assert.deepEqual(envOf('VITE_A=1\nSECRET=x\nVITE_B="deux mots"\r\n#VITE_C=3\n'), { VITE_A: '1', VITE_B: 'deux mots' })
   const http = await import('node:http'), { mkdtempSync, mkdirSync: md, writeFileSync: wf } = await import('node:fs'), { tmpdir: tt } = await import('node:os'), { join: jj } = await import('node:path'), base = mkdtempSync(jj(tt(), 'yak-')), dir = jj(base, 'app'); md(dir); wf(jj(dir, 'index.html'), '<html><head></head></html>'); wf(jj(base, 'secret.txt'), 'x')
   let port = 0, stopped = 0; const s = http.createServer(app({ dir, env: () => ({ VITE_A: '</script>' }), token: 'jeton', port: () => port, version: '1', onStop: () => { stopped++ } })); await new Promise(ok => s.listen(0, '127.0.0.1', ok)); port = s.address().port
-  const get = (path, h = {}, method = 'GET') => new Promise(ok => { const r = http.request({ host: '127.0.0.1', port, path, method, headers: { host: `localhost:${port}`, ...h } }, x => { let b = ''; x.on('data', c => { b += c }); x.on('end', () => ok({ s: x.statusCode, b })) }); r.end() })
-  const home = await get('/'); assert.equal(home.s, 200); assert.match(home.b, /__YAK=/); assert.ok(!home.b.includes('"</script>"')); assert.equal((await get('/../secret.txt')).s, 403); assert.equal((await get('/%2e%2e/secret.txt')).s, 403); assert.equal((await get('/', { host: 'mechant.fr' })).s, 403)
+  const get = (path, h = {}, method = 'GET') => new Promise(ok => { const r = http.request({ host: '127.0.0.1', port, path, method, headers: { host: `localhost:${port}`, ...h } }, x => { let b = ''; x.on('data', c => { b += c }); x.on('end', () => ok({ s: x.statusCode, b, csp: x.headers['content-security-policy'] })) }); r.end() })
+  const home = await get('/'); assert.equal(home.s, 200); assert.match(home.csp, /script-src 'self' 'sha256-/); assert.ok(!/script-src[^;]*unsafe-inline/.test(home.csp)); assert.match(home.b, /__YAK=/); assert.ok(!home.b.includes('"</script>"')); assert.equal((await get('/../secret.txt')).s, 403); assert.equal((await get('/%2e%2e/secret.txt')).s, 403); assert.equal((await get('/', { host: 'mechant.fr' })).s, 403)
   assert.equal((await get('/__yak/lanceur')).s, 403); assert.equal((await get('/__yak/lanceur', { 'sec-fetch-site': 'same-origin' })).s, 200); assert.equal((await get('/__yak/arret', {}, 'POST')).s, 403); assert.equal((await get('/__yak/arret', { authorization: 'Bearer jeton' }, 'POST')).s, 200); await new Promise(ok => setTimeout(ok, 120)); assert.equal(stopped, 1); s.close()
 })
 
@@ -64,4 +65,12 @@ test('boîte mail : serveurs trouvés par le domaine, ports sûrs seulement', as
   const g = (mx, srv) => guessMail({ domain: 'rytu.fr' }, dns(mx, srv)); assert.equal((await g('mx1.mail.ovh.net')).host, 'ssl0.ovh.net'); assert.equal((await g('aspmx.l.google.com')).host, 'imap.gmail.com'); assert.equal((await g('rytu-fr.mail.protection.outlook.com')).ms, true); assert.deepEqual(await g(null), { none: true })
   const o = await g('mail.rytu.fr'); assert.equal(o.host, 'mail.rytu.fr'); assert.equal(o.sure, false); assert.equal((await g('mx.x.fr', { '_imaps._tcp': [{ name: 'imap.x.fr' }] })).host, 'imap.x.fr'); await assert.rejects(guessMail({ domain: '../x' }, dns()))
   const c = p => checkCall({ op: 'test', host: 'a.fr', port: p, user: 'a', pass: 'b' }); assert.equal(c(993), undefined); assert.equal(c(143), undefined); assert.ok(c(25))
+})
+
+test('lecture d’un site : une redirection vers cet ordinateur ou la box n’est jamais suivie', async () => {
+  const vu = [], get = async u => { vu.push(String(u)); return String(u).startsWith('https://a.fr') ? new Response('', { status: 302, headers: { location: 'http://box.a.fr/admin' } }) : new Response('<html>secret</html>', { headers: { 'content-type': 'text/html' } }) }
+  const find = async h => [{ address: h === 'box.a.fr' ? '192.168.1.1' : '93.184.216.34' }]
+  await assert.rejects(site({ url: 'https://a.fr' }, get, find), /ne répond pas/); assert.ok(!vu.some(u => u.includes('box')))
+  const ok = await site({ url: 'https://b.fr' }, async () => new Response('<title>B</title>contact@b.fr', { headers: { 'content-type': 'text/html' } }), find); assert.equal(ok.title, 'B')
+  for (const ip of ['::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:c0a8:101', '64:ff9b::7f00:1', '::1']) assert.ok(privateIp(ip), ip); for (const ip of ['::ffff:5db8:d822', '93.184.216.34', '2606:4700::1111']) assert.ok(!privateIp(ip), ip)
 })

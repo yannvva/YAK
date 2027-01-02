@@ -1,3 +1,4 @@
+import { LANCER } from './lib/poste'
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { canRing, newId, ring, useApp } from './ctx'
 import type { Movie } from './lib/video'
@@ -60,7 +61,7 @@ async function execute(id: string, by: Run['by'], get: () => App) {
     const video = f.kind === 'video', old = video && f.from === 'deja'
     if (f.kind !== 'agent') await step('lire', async s => {
       if (old) { s.state = 'passe'; return 'Avec les événements déjà récoltés' }
-      if (!app.demo && !localToken()) { if (video) { s.state = 'alerte'; return 'Le web se lit avec lancer-yak.cmd. Je continue avec les événements déjà récoltés.' } throw new Error('Ouvre YAK avec « lancer-yak.cmd » sur ton ordinateur pour lire le web.') }
+      if (!app.demo && !localToken()) { if (video) { s.state = 'alerte'; return 'Le web se lit avec ' + LANCER + '. Je continue avec les événements déjà récoltés.' } throw new Error('Ouvre YAK avec « ' + LANCER + ' » sur ton ordinateur pour lire le web.') }
       for (const [i, u] of (f.urls ?? []).entries()) { if (i) await wait(600, ctl.signal); await read(u, s) }
       const bad = s.lines!.filter(l => l.s === 'erreur').length; if (!pages.length && video) { s.state = 'alerte'; return `${s.lines![0]?.n ?? 'Aucune page lue'} Je continue avec les événements déjà récoltés.` } if (!pages.length) throw new Error(s.lines![0]?.n ?? 'Aucune page à lire'); if (bad) s.state = 'alerte'; return `${pages.length} page${pages.length > 1 ? 's' : ''} lue${pages.length > 1 ? 's' : ''}${bad ? `, ${bad} en échec` : ''}`
     })

@@ -23,7 +23,7 @@ if (off) { if (!cli(`db query --linked --project-ref ${ref} -f ${file('arret.sql
 
 const rl = createInterface({ input: process.stdin, output: process.stdout }), phone = !/^n/i.test((await rl.question('\nRecevoir les pannes sur ton téléphone avec l’application gratuite ntfy ? (O/n) ')).trim()); rl.close()
 const pass = randomBytes(32).toString('hex'), topic = `yak-${randomBytes(12).toString('hex')}`, alert = `https://ntfy.sh/${topic}`
-say(2, 'Installation du programme de contrôle'); for (const f of ['record.js', 'watch.js', 'check.js']) copyFileSync('commun/' + f, 'supabase/functions/surveillance/' + f)
+say(2, 'Installation du programme de contrôle'); for (const f of ['record.js', 'watch.js', 'check.js', 'audit.js']) copyFileSync('commun/' + f, 'supabase/functions/surveillance/' + f)
 if (!cli(`functions deploy surveillance --project-ref ${ref} --use-api --no-verify-jwt`).ok) stop('Le programme n’a pas pu être envoyé. Copie-moi le message ci-dessus.')
 say(3, 'Mot de passe entre ta base et le programme'); if (!cli(`secrets set --project-ref ${ref} --env-file ${file('s.env', `YAK_CRON=${pass}\n${phone ? `ALERT_URL=${alert}\n` : ''}`)}`, true).ok) stop('Le mot de passe n’a pas pu être enregistré.')
 say(4, 'Passage automatique toutes les 30 minutes'); const sql = readFileSync('supabase/surveillance.sql', 'utf8').replace(/^--.*$/gm, '').replaceAll('MON-PROJET', ref).replaceAll('MOT-DE-PASSE-CRON', pass), q = cli(`db query --linked --project-ref ${ref} -f ${file('cron.sql', sql)}`, true); if (!q.ok) stop(`La base a refusé le passage automatique :\n${q.out.replaceAll(pass, '***').slice(0, 600)}`)

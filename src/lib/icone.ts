@@ -13,12 +13,19 @@ export function backOf(px: Uint8ClampedArray): { clear: boolean; back: string } 
 }
 /** Lit l'icône du site par le lanceur et la range en carré de 128 points, prête à s'afficher partout, même hors ligne */
 export async function readIcon(url: string): Promise<Icon> {
-  const of = safeUrl(url); if (!of) throw new Error('Ce projet n’a pas d’adresse de site'); const r = await local<{ type: string; data: string }>('icone', { url: of }), img = new Image(); img.src = `data:${r.type};base64,${r.data}`
+  const of = safeUrl(url); if (!of) throw new Error('Ce projet n’a pas d’adresse de site'); const r = await local<{ type: string; data: string }>('icone', { url: of }), at = new Date().toISOString()
+  return { of, src: await square(r), at }
+}
+/** Logo rangé dans le dossier du projet, pour ceux qui n'ont pas de site. Rien si le fichier n'a pas changé. */
+export async function localIcon(path: string, had?: string): Promise<Icon | null> { const r = await local<{ same?: boolean; f: string; at: number; type: string; data: string }>('radar/projet', { what: 'logo', path, had }); return r.same ? null : { of: `local:${r.f}:${r.at}`, src: await square(r), at: new Date().toISOString() } }
+/** Image mise en carré de 128 points, sur un fond où elle se voit */
+async function square(r: { type: string; data: string }): Promise<string> {
+  const img = new Image(); img.src = `data:${r.type};base64,${r.data}`
   try { await img.decode() } catch { throw new Error('Icône illisible') }
   const N = 128, w = img.naturalWidth || N, h = img.naturalHeight || N, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!; c.width = c.height = N; g.imageSmoothingQuality = 'high'
   const draw = (room: number) => { const k = Math.min(room / w, room / h); g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k) }
   draw(N); const { clear, back } = backOf(g.getImageData(0, 0, N, N).data)
   // Une icône pleine remplit la case ; un dessin détouré ou minuscule garde de l'air autour
   g.clearRect(0, 0, N, N); g.fillStyle = back; g.fillRect(0, 0, N, N); draw(clear ? N * .76 : Math.max(w, h) < 33 ? N * .7 : N)
-  return { of, src: c.toDataURL('image/png'), at: new Date().toISOString() }
+  return c.toDataURL('image/png')
 }

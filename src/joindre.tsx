@@ -1,3 +1,4 @@
+import { LANCER } from './lib/poste'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -14,7 +15,7 @@ const b64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileRea
 export const toFile = async (b: Blob, name: string): Promise<MailFile> => ({ name: name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').trim().slice(0, 150) || 'fichier', size: b.size, data: await b64(b) })
 /** Devis, facture ou avoir en vrai PDF, fabriqué sur cet ordinateur */
 export async function piecePdf(i: Item, co?: Company): Promise<MailFile> {
-  if (!localToken()) throw new Error('Le PDF se fabrique avec « lancer-yak.cmd », sur ton ordinateur.')
+  if (!localToken()) throw new Error('Le PDF se fabrique avec « ' + LANCER + ' », sur ton ordinateur.')
   const { Paper } = await import('./pages/Pieces'), box = document.createElement('div'), root = createRoot(box); let html = ''; try { flushSync(() => root.render(<Paper i={i} co={co} />)); html = box.innerHTML } finally { root.unmount() }
   const css: string[] = []; for (const s of document.styleSheets) try { for (const r of s.cssRules) if (r instanceof CSSStyleRule && /\.(paper|pto|ptot|pobj|pmen|psign)\b/.test(r.selectorText) && !/\.(piece|modal|dark)/.test(r.selectorText)) css.push(r.cssText) } catch { /* feuille d'ailleurs */ }
   const name = `${PK[kindOf(i)].one} ${i.ref ?? 'brouillon'}${i.client ? `, ${i.client}` : ''}.pdf`, { data } = await local<{ data: string }>('pdf', { title: name.slice(0, -4), html, css: `:root{--ink:#111;--soft:#555;--line:#ddd;--fill:#f4f4f4;--red:#a81224}*{box-sizing:border-box}h1,p,ul,dl,dd{margin:0}@page{size:A4;margin:16mm}body{margin:0;font:13.5px/1.45 "Segoe UI",Inter,Arial,sans-serif;font-variant-numeric:tabular-nums;color:#111;background:#fff}${css.join('\n')}.paper{padding:0!important;border-radius:0!important}` })

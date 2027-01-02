@@ -1,3 +1,4 @@
+import { LANCER } from './lib/poste'
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRound, ExternalLink, LogIn } from 'lucide-react'
 import { useApp } from './ctx'
@@ -64,7 +65,7 @@ const KeyDoor = lazy(() => import('./pages/KeyDoor').then(m => ({ default: m.Key
 /** Reprend le compte GitHub de cet ordinateur ; Git ouvre la page de connexion si besoin */
 function GitHubSign({ onKey }: { onKey(k: string): void }) {
   const { demo } = useApp(), [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const go = async () => { if (demo) return setErr('Marche dans ta version installée'); if (!localToken()) return setErr('Ouvre YAK avec « lancer-yak.cmd » pour cette connexion.'); setErr(''); setBusy(true); try { onKey((await local<{ key: string }>('compte/github')).key) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
+  const go = async () => { if (demo) return setErr('Marche dans ta version installée'); if (!localToken()) return setErr('Ouvre YAK avec « ' + LANCER + ' » pour cette connexion.'); setErr(''); setBusy(true); try { onKey((await local<{ key: string }>('compte/github')).key) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
   return <div className="kdoor"><div className="btns"><button type="button" className="btn" disabled={busy} onClick={go}><LogIn size={16} aria-hidden />{busy ? 'Regarde la fenêtre de GitHub…' : 'Se connecter avec GitHub'}</button></div><p className="quiet">YAK reprend le compte GitHub de Git sur cet ordinateur, ou ouvre sa page de connexion. Cet accès permet aussi d’écrire ; YAK ne fait que lire. Pour un accès limité à la lecture, crée plutôt un jeton :</p>{err && <p className="err" role="alert">{err}</p>}</div>
 }
 export function TokenForm({ which, start = '', onClose }: { which: keyof typeof CX; start?: string; onClose(): void }) {
